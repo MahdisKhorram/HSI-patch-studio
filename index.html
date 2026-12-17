@@ -1,0 +1,1646 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HSI Patch Studio</title>
+<meta name="description" content="Cut the same patches from one or many hyperspectral cubes, remove saturated pixels, and save spectra, cubes and panel SNR. Runs in the browser; nothing is uploaded.">
+<style>
+:root{
+  --ink:#22304d; --soft:#56627c; --line:#cfdcea; --wash:#eaf5ff; --paper:#fff; --sky:#bfe3ff;
+  --deep:#1f5fbf; --sun:#ffd23f; --coral:#ff8a73; --mint:#5fd6a8; --violet:#b9a3ff; --blue:#6cc0ff; --view:#20262b;
+  --bad:#b3261e; --good:#0b7a3b; --edge:2px solid var(--ink); --pop:0 3px 0 var(--ink);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:15px/1.45 ui-rounded,"SF Pro Rounded",Nunito,"Segoe UI Variable Text","Segoe UI",Roboto,system-ui,sans-serif;color:var(--ink);background:var(--sky);display:flex;flex-direction:column;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--paper);border:var(--edge);border-radius:13px;padding:6px 13px;font-weight:600;cursor:pointer;box-shadow:var(--pop)}
+button:hover:not(:disabled){background:#fff6d1}
+button:active:not(:disabled){transform:translateY(3px);box-shadow:none}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.main{background:var(--sun)}
+button.main:hover:not(:disabled){background:#ffdf6e}
+button.link{border:0;background:none;box-shadow:none;padding:2px 0;color:var(--deep);text-decoration:underline;text-underline-offset:3px}
+button.link:active{transform:none}
+input[type=text],input[type=number],select{border:2px solid #8fa1bd;border-radius:10px;padding:5px 9px;background:var(--paper);min-width:0}
+input[type=number]{width:76px}
+:focus-visible{outline:3px solid #ff8a73;outline-offset:2px}
+input[type=checkbox]{accent-color:var(--deep);width:18px;height:18px;margin:0;flex:none}
+p{margin:0}
+[hidden]{display:none!important}
+
+header{display:flex;align-items:center;gap:10px;padding:10px 16px 12px;flex:none}
+header h1{font-size:23px;font-weight:800;margin:0;letter-spacing:-.02em}
+header p{color:var(--soft);margin-right:auto}
+
+main{flex:1;display:grid;grid-template-columns:404px minmax(0,1fr);gap:14px;min-height:0;padding:0 14px 14px}
+#side{display:flex;flex-direction:column;min-height:0;gap:10px}
+#guide{display:flex;align-items:center;gap:14px;flex:none}
+#buddy{width:76px;height:76px;flex:none;overflow:visible}
+#buddy .f{display:none}
+#buddy[data-face=ok] .f.ok,#buddy[data-face=yay] .f.yay,#buddy[data-face=oops] .f.oops{display:block}
+#guideText{position:relative;background:#fff;border:var(--edge);border-radius:17px;padding:10px 14px;font-weight:600;flex:1;min-height:64px;display:flex;align-items:center}
+#guideText::before{content:"";position:absolute;left:-9px;top:50%;width:14px;height:14px;background:#fff;border:var(--edge);border-top:0;border-right:0;transform:translateY(-50%) rotate(45deg)}
+#steps{overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:9px;padding:1px 4px 6px 1px}
+.step{background:var(--paper);border:var(--edge);border-radius:17px;flex:none;box-shadow:var(--pop)}
+.step>button{display:flex;width:100%;align-items:center;gap:12px;border:0;border-radius:15px;padding:10px 14px;text-align:left;font-size:18px;font-weight:700;background:none;box-shadow:none}
+.step>button:active{transform:none}
+.step .n{width:31px;height:31px;border-radius:50%;display:grid;place-items:center;border:var(--edge);font-size:16px;font-weight:800;flex:none;background:var(--c)}
+.step[data-s="1"]{--c:var(--blue)}.step[data-s="2"]{--c:var(--coral)}.step[data-s="3"]{--c:var(--mint)}.step[data-s="4"]{--c:var(--violet)}.step[data-s="5"]{--c:var(--sun)}
+.step.open>button{background:color-mix(in srgb,var(--c) 32%,#fff);border-radius:15px 15px 0 0}
+.step .sum{margin-left:auto;font-weight:500;font-size:13px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:165px}
+.step .body{display:none;padding:13px 15px 16px;flex-direction:column;gap:12px}
+.step.open .body{display:flex}
+.next{align-self:flex-end;background:var(--c)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row.nw{flex-wrap:nowrap}
+.grow{flex:1;min-width:0}
+.note{color:var(--soft);font-size:13.5px}
+.msg{font-size:13.5px;padding:8px 12px;border-radius:11px;background:var(--wash)}
+.msg.warn{background:#fff1c2;color:#5d3d00}
+.msg.bad{background:#ffe2dc;color:#7d1a1b}
+h3{font-size:15px;font-weight:700;margin:4px 0 0}
+.card{border:2px dashed #8fa1bd;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:10px}
+
+.seg{display:inline-flex;border:var(--edge);border-radius:13px;overflow:hidden;background:#fff}
+.seg button{border:0;border-radius:0;padding:5px 13px;box-shadow:none}
+.seg button:active{transform:none}
+.seg button+button{border-left:var(--edge)}
+.seg button.on{background:var(--ink);color:#fff}
+
+.opt{border-top:2px dotted var(--line);padding-top:11px}
+.opt:first-of-type{border-top:0}
+.opt>label{display:flex;gap:10px;align-items:center;font-weight:700;cursor:pointer}
+.opt>.note{margin:2px 0 0 54px}
+.opt .in{display:none;margin:9px 0 2px 54px;flex-direction:column;gap:8px}
+.opt:has(>label input:checked) .in{display:flex}
+.sw{appearance:none;width:44px!important;height:26px!important;border:var(--edge);border-radius:14px;background:#d4deea;position:relative;cursor:pointer;transition:background .12s}
+.sw::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;border:var(--edge);top:3px;left:3px;transition:left .12s}
+.sw:checked{background:var(--mint)}
+.sw:checked::after{left:21px}
+label.ck{display:flex;gap:9px;align-items:flex-start}
+label.ck input{margin-top:2px}
+
+.list{border:2px solid var(--line);border-radius:13px;max-height:250px;overflow:auto;flex:none}
+.li{display:flex;align-items:center;gap:7px;padding:5px 9px;border-bottom:1px solid var(--line);cursor:pointer}
+.li:last-child{border-bottom:0}
+.li.on{background:#fff1c2}
+.li input[type=text]{flex:1;border-color:transparent;background:transparent;font-weight:700;padding:2px 6px}
+.li input[type=text]:hover{border-color:#8fa1bd}
+.li input[type=text]:focus{background:#fff;border-color:var(--ink)}
+.li .meta{font-size:12.5px;color:var(--soft);white-space:nowrap}
+.li .x{border:0;background:none;box-shadow:none;padding:2px 6px;color:var(--soft);font-size:18px;line-height:1}
+.li .x:hover{color:var(--bad)}
+.li select{max-width:130px;font-size:12px;padding:3px}
+.dot{width:12px;height:12px;border-radius:4px;background:#257de0;flex:none}
+.dot.p{background:#6a4ce2;border-radius:50%}
+
+#work{display:flex;flex-direction:column;min-width:0;min-height:0;border:var(--edge);border-radius:20px;overflow:hidden;background:var(--paper);box-shadow:0 4px 0 var(--ink)}
+#bar,#allBar{display:flex;gap:10px 14px;align-items:center;padding:9px 13px;flex:none;flex-wrap:wrap;background:var(--paper);border-bottom:var(--edge)}
+#allBar{background:var(--wash)}
+#views{flex:1;display:flex;min-height:0;background:var(--view);gap:2px}
+.view{flex:1;min-width:0;display:flex;flex-direction:column}
+.vh{display:flex;gap:10px;align-items:center;padding:6px 12px;background:#323c44;color:#edf3f7;font-size:13px;flex:none}
+.vh b{font-weight:700}
+.vh .f{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#b4c1ca}
+.vh select{background:#20262b;color:#edf3f7;border:1px solid #61707b;padding:2px 5px}
+.vh input[type=range]{width:78px;accent-color:var(--sun)}
+.cv{flex:1;position:relative;min-height:0}
+.cv canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.hud{position:absolute;left:10px;bottom:10px;color:#edf3f7;background:#1a2126d9;padding:3px 9px;border-radius:8px;font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none}
+
+#all{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:13px;padding:14px;background:var(--wash);align-content:start}
+.tile{border:var(--edge);border-radius:15px;overflow:hidden;display:flex;flex-direction:column;height:390px;background:#fff}
+#all.close .tile{height:260px}
+.tile.cur{box-shadow:0 0 0 4px var(--sun)}
+.tile .cv{background:var(--view)}
+.th{display:flex;align-items:center;gap:6px;padding:4px 8px;min-height:37px}
+.tn{border:0;box-shadow:none;background:none;padding:2px 3px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:left;min-width:0}
+.tag{font-size:12px;color:var(--soft);white-space:nowrap}
+.tag.ok{color:var(--good);font-weight:700}.tag.low{background:var(--sun);color:var(--ink);font-weight:700;padding:1px 7px;border-radius:8px}.tag.off{color:var(--bad);font-weight:700}
+.mini{font-size:12px;padding:1px 7px;border-radius:9px;box-shadow:none;white-space:nowrap}
+.tmsg{position:absolute;inset:0;display:grid;place-items:center;color:#b4c1ca;padding:12px;text-align:center;font-size:13px}
+#chips{display:flex;gap:6px;overflow-x:auto;padding:3px 3px 6px;flex:1 1 100%;min-width:0}
+.chip{padding:2px 11px;box-shadow:none;white-space:nowrap;border-radius:11px}
+.chip.on{background:var(--coral)}
+.chip.p.on{background:var(--violet)}
+
+#welcome{flex:1;display:grid;place-items:center;padding:30px;overflow:auto;background:var(--paper)}
+#welcome>div{max-width:600px}
+#welcome h2{font-size:38px;line-height:1.08;font-weight:800;margin:14px 0 12px;letter-spacing:-.025em}
+#welcome p{font-size:17px;margin-bottom:20px;color:var(--soft)}
+#strip{width:100%;height:auto;display:block}
+body.drag #work{outline:5px dashed var(--coral);outline-offset:-12px}
+
+#times{display:flex;gap:7px;padding:8px 12px;background:#323c44;overflow-x:auto;flex:none;align-items:center;color:#b4c1ca;font-size:13px}
+#times button{background:transparent;color:#edf3f7;border:2px solid #61707b;box-shadow:none;padding:2px 11px;white-space:nowrap}
+#times button.on{background:var(--sun);color:var(--ink);border-color:var(--sun)}
+
+#plot{height:262px;flex:none;background:var(--paper);display:flex;flex-direction:column;border-top:var(--edge)}
+.ph{display:flex;gap:6px 14px;align-items:center;padding:8px 14px 0;flex-wrap:wrap}
+.ph .seg button{padding:3px 11px;font-size:13px}
+#plotInfo{font-size:13px;color:var(--soft)}
+#legend{display:flex;gap:14px;font-size:13px;color:var(--soft);margin-left:auto;flex-wrap:wrap}
+#legend i{display:inline-block;width:17px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+#chart{flex:1;position:relative;min-height:0}
+#chart svg{position:absolute;inset:0;width:100%;height:100%}
+#chart text{font-size:12px;fill:var(--soft)}
+#tip{position:absolute;pointer-events:none;background:#fff;border:var(--edge);border-radius:11px;padding:6px 10px;font-size:12px;white-space:nowrap;z-index:2}
+#tip i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);padding:20px;text-align:center}
+
+progress{width:100%;height:12px;accent-color:var(--mint);flex:none}
+#log{font-size:13px;max-height:170px;overflow:auto;border:2px solid var(--line);border-radius:13px;padding:8px 12px;flex:none}
+#log div.e{color:var(--bad)} #log div.g{color:var(--good);font-weight:700}
+#snrOut{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+dialog{border:var(--edge);border-radius:20px;padding:0;max-width:780px;width:92vw;color:var(--ink)}
+dialog::backdrop{background:#22304d99}
+.dh{display:flex;justify-content:space-between;align-items:center;padding:14px 22px;border-bottom:var(--edge);background:var(--wash)}
+.dh h2{margin:0;font-size:21px;font-weight:800}
+.db{padding:8px 22px 24px;max-height:72vh;overflow:auto}
+.db h3{font-size:17px;margin:18px 0 6px}
+.db p,.db li{max-width:74ch}
+.db ul{margin:4px 0;padding-left:20px}
+table.t{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+table.t td,table.t th{text-align:left;vertical-align:top;padding:5px 8px 5px 0;border-bottom:1px solid var(--line)}
+code{background:var(--wash);padding:1px 5px;border-radius:5px;font-size:.9em}
+@media(max-width:900px){body{overflow:auto;height:auto}main{display:block}#work{height:92vh;margin-top:14px}header{flex-wrap:wrap}header p{display:none}header h1{margin-right:auto}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>HSI Patch Studio</h1>
+  <p>Files stay on your computer</p>
+  <button id="bLoadSetup">Load patches</button>
+  <button id="bSaveSetup" disabled>Save patches</button>
+  <button id="bHelp">Help and formats</button>
+</header>
+<main>
+<div id="side">
+<div id="guide"><svg id="buddy" data-face="ok" viewBox="0 0 80 80" aria-hidden="true" fill="none" stroke="#22304d" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M8 26 22 10h50L58 26z" fill="#bfe3ff"/>
+    <g stroke="none"><path d="M58 26l3-3.4v46L58 72z" fill="#5b6ee8"/><path d="M60.500 23.100l3-3.400v46l-3 3.400z" fill="#37b6f0"/><path d="M63.300 20l3-3.400v46l-3 3.400z" fill="#5fd6a8"/><path d="M66.100 16.800l3-3.400v46l-3 3.400z" fill="#ffd23f"/><path d="M68.900 13.600 72 10v46l-3.100 3.600z" fill="#ff8a73"/></g>
+    <path d="M58 26 72 10v46L58 72z"/><rect x="8" y="26" width="50" height="46" rx="4" fill="#fff"/>
+    <g fill="#22304d" stroke="none"><circle cx="24" cy="45" r="3.600"/><circle cx="42" cy="45" r="3.600"/></g><g fill="#ffb5a6" stroke="none"><circle cx="17.500" cy="54" r="3.500"/><circle cx="48.500" cy="54" r="3.500"/></g>
+    <path class="f ok" d="M27 54q6 6 12 0"/><path class="f yay" d="M25 53q8 14 16 0z" fill="#ff8a73"/><path class="f oops" d="M27 59q6-6 12 0"/></svg>
+    <div id="guideText" role="status"></div></div>
+<div id="steps">
+
+  <section class="step open" data-s="1">
+    <button><span class="n">1</span>Open data<span class="sum" id="sum1"></span></button>
+    <div class="body">
+      <div class="row"><button class="main" id="bFolder">Choose folder</button><button id="bFiles">Choose files</button></div>
+      <p class="note">One cube or a whole time series. A header (<code>.hdr</code>) must come with its data file. <button class="link" id="bFormats">Which formats work?</button></p>
+      <div id="openMsg" class="msg" hidden></div>
+      <div id="dataBox" hidden style="display:flex;flex-direction:column;gap:12px">
+        <div class="row nw"><span style="width:76px">Camera 1</span><select id="camSel0" class="grow"></select></div>
+        <div class="row nw"><span style="width:76px">Camera 2</span><select id="camSel1" class="grow"></select></div>
+        <div class="row nw"><span style="width:76px">Values are</span>
+          <select id="kind" class="grow"><option value="auto">Detect</option><option value="ref">Reflectance</option><option value="rad">Radiance</option><option value="dn">Raw counts (DN)</option></select></div>
+        <div class="row" id="scaleRow"><span>100 % reflectance is stored as</span><input type="number" id="scale" min="0" step="any" placeholder="1"></div>
+        <div class="msg warn" id="wlBox" hidden>This file has no wavelengths, so band numbers are used. <button class="link" id="bWl">Add a wavelength list</button></div>
+        <h3>Time points</h3>
+        <p class="note">Click a name to change it. Untick a time to leave it out.</p>
+        <div class="list" id="timeList"></div>
+        <div class="row"><button id="bNameFile">Names from files</button><button id="bNameT">Use T1, T2, T3</button></div>
+        <button class="next" data-go="2">Next: draw patches</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="step" data-s="2">
+    <button><span class="n">2</span>Draw patches<span class="sum" id="sum2"></span></button>
+    <div class="body">
+      <p class="note">Any number of patches: one, several on one sample, or hundreds.</p>
+      <div class="row"><span style="width:60px">This is a</span><div class="seg" id="segType"><button id="type0" data-v="sample" class="on">Sample</button><button data-v="panel">Panel</button></div></div>
+      <div class="row"><span style="width:60px">Shape</span><div class="seg" id="segShape"><button data-v="square" class="on">Square</button><button data-v="rect">Rectangle</button></div>
+        <span id="sizeWrap" class="row"><input type="number" id="size" value="40" min="1" aria-label="Square size in pixels"> px</span></div>
+      <label class="row nw"><span style="width:60px;flex:none">Name</span><input type="text" id="nextName" value="S1" class="grow"><span class="note">of the next patch</span></label>
+      <p class="note" id="drawHint"></p>
+      <div id="alignBox" hidden class="card"><div class="row"><b>Second camera</b><div class="seg" id="segAuto"><button data-v="auto" class="on">Find it for me</button><button data-v="hand">By hand</button></div></div><span class="note" id="alignInfo" role="status"></span><div class="row"><button id="bRematch">Match again</button><button id="bAlign" hidden></button></div></div>
+      <div class="list" id="patchList" hidden></div>
+      <div id="selBox" hidden class="card">
+        <div class="row"><b id="selName"></b> is a <div class="seg" id="selType"><button data-v="sample">Sample</button><button data-v="panel">Panel</button></div></div>
+        <div class="row"><span>Size</span><input type="number" id="selW" min="1" aria-label="Width"> × <input type="number" id="selH" min="1" aria-label="Height"> px</div>
+        <div class="row"><button id="bSameSize">Same size for all samples</button><button id="bCopy">Copy</button></div>
+        <div class="row"><button id="bSplit">Split into</button><input type="number" id="splitX" value="2" min="1" max="50" style="width:60px" aria-label="Pieces across"> × <input type="number" id="splitY" value="2" min="1" max="50" style="width:60px" aria-label="Pieces down"> small patches</div>
+      </div>
+      <div id="drawMsg" class="msg bad" hidden></div>
+      <div class="row"><button id="bUndo" disabled>Undo</button><button id="bClear" disabled>Remove all</button></div>
+      <button class="next" data-go="3">Next: clean</button>
+    </div>
+  </section>
+
+  <section class="step" data-s="3">
+    <button><span class="n">3</span>Clean<span class="sum" id="sum3"></span></button>
+    <div class="body" id="cleanBody">
+      <p class="note">Turn on only what you need. The graph updates as you change it.</p>
+      <div class="opt"><label><input type="checkbox" class="sw" id="oSat" checked>Remove saturated pixels</label>
+        <div class="in">
+          <label class="row"><span>Highest good value</span><input type="text" id="oMax" style="width:96px" placeholder="auto"></label>
+          <p class="note" id="maxNote"></p>
+          <label class="ck"><input type="checkbox" id="oNeg">Also remove values below zero</label>
+          <select id="oMode" aria-label="What to remove"><option value="pixel">Remove the whole pixel</option><option value="value">Remove only its bad bands</option></select>
+        </div></div>
+      <div class="opt"><label><input type="checkbox" class="sw" id="oOut">Remove glare and shadow</label>
+        <p class="note">Drops pixels much brighter or darker than the rest of the patch.</p>
+        <div class="in"><label class="row"><span>Limit, in robust deviations</span><input type="number" id="oOutK" value="3.5" min="1" step="0.5"></label></div></div>
+      <div class="opt"><label><input type="checkbox" class="sw" id="oSkip">Skip wavelengths</label>
+        <p class="note">For water bands or noisy detector edges.</p>
+        <div class="in"><input type="text" id="oSkipR" placeholder="1350-1450, 1800-1950"><p class="note">In nm, separated by commas.</p></div></div>
+      <div class="opt"><label><input type="checkbox" class="sw" id="oSpec">Smooth each spectrum</label>
+        <div class="in"><select id="oSpecM" aria-label="Smoothing method"><option value="sg">Savitzky–Golay (keeps peaks)</option><option value="gauss">Gaussian</option><option value="med">Median (removes spikes)</option></select>
+          <div class="row"><span>Window</span><input type="number" id="oSpecW" value="9" min="3" step="2"> bands <span id="sgP" class="row">order <input type="number" id="oSpecP" value="2" min="1" max="5" style="width:56px"></span></div></div></div>
+      <div class="opt"><label><input type="checkbox" class="sw" id="oSpat">Smooth the image</label><p class="note">3 × 3 median in every band.</p></div>
+      <div class="opt"><label><input type="checkbox" class="sw" id="oPca">PCA noise removal</label><p class="note">Rebuilds each patch from its strongest components.</p>
+        <div class="in"><label class="row"><span>Components to keep</span><input type="number" id="oPcaK" value="10" min="1" max="40"></label></div></div>
+      <button class="next" data-go="5">Next: save</button>
+    </div>
+  </section>
+
+  <section class="step" data-s="4">
+    <button><span class="n">4</span>SNR of a panel<span class="sum" id="sum4"></span></button>
+    <div class="body">
+      <p class="note">How strong the camera signal is compared with its noise. It needs only a panel. Your samples are not used, and smoothing is never applied.</p>
+      <div class="msg" id="snrNeed"></div>
+      <div class="row"><button id="bMark">Mark a panel</button><button class="main" id="bSnr" disabled>Calculate SNR</button><button id="bSnrAll" hidden>For all times</button></div>
+      <p class="note" id="snrBusy" hidden></p>
+      <div id="snrOut" hidden></div>
+      <div id="snrOpts" hidden style="display:flex;flex-direction:column;gap:10px">
+          <div class="msg" id="snrKind"></div>
+          <h3>How to measure the noise</h3>
+          <select id="snrM"><option value="diff">Line-to-line difference (recommended)</option><option value="col">Along the scan, per detector column</option><option value="roi">Whole panel: mean ÷ standard deviation</option><option value="ssdc">Spectral and spatial decorrelation (SSDC)</option></select>
+          <p class="note" id="snrMNote"></p>
+          <div id="darkBox"><h3>Dark signal</h3>
+            <div class="row"><select id="dark"><option value="none">Already removed</option><option value="num">One value</option></select><input type="number" id="darkN" step="any" placeholder="e.g. 120" hidden></div></div>
+          <h3>Known panel reflectance</h3>
+          <p class="note">Optional. Adds noise in reflectance units and the error against the certificate. Best file: CSV with two columns, wavelength in nm and reflectance in %. TXT and ENVI <code>.sli</code> + <code>.hdr</code> also work.</p>
+          <div class="row"><button id="bRef">Choose reflectance file</button></div>
+          <div class="list" id="refList" hidden></div>
+          <label class="row"><span>Also estimate SNR for a target of</span><input type="number" id="snrT" min="0.1" max="100" step="any" placeholder="blank"> %</label>
+      </div>
+    </div>
+  </section>
+
+  <section class="step" data-s="5">
+    <button><span class="n">5</span>Save<span class="sum" id="sum5"></span></button>
+    <div class="body">
+      <div id="mergeBox" class="card" hidden><label class="ck"><input type="checkbox" class="sw" id="sMerge"><b id="mergeTxt"></b></label><select id="mergeSize" aria-label="Pixel size after merging"><option value="cam2"></option><option value="cam1"></option></select><p class="note" id="mergeNote"></p></div>
+      <h3>Spectra tables (CSV)</h3>
+      <label class="ck"><input type="checkbox" id="sMean" checked>Mean of each patch</label>
+      <label class="ck"><input type="checkbox" id="sMed">Median of each patch</label>
+      <label class="ck"><input type="checkbox" id="sStd">Standard deviation of each patch</label>
+      <label class="row" id="tailRow" hidden><span id="tailTxt">Before joining, drop the last</span><input type="number" id="tail" value="0" min="0" style="width:64px"><span>bands of camera 1</span></label>
+      <label class="ck"><input type="checkbox" id="oSnr" disabled>SNR of the panels, for all ticked times</label>
+      <h3>Patch cubes</h3>
+      <label class="ck"><input type="checkbox" id="sOrig">Original, exactly as recorded</label>
+      <label class="ck"><input type="checkbox" id="sClean">Cleaned with step 3</label>
+      <div class="row" id="cubeRow" hidden><select id="cubeFmt" aria-label="Cube format"><option value="envi">ENVI (.img + .hdr)</option><option value="npy">NumPy (.npy)</option></select>
+        <span id="fillWrap" class="row">removed pixels become <select id="fill"><option value="NaN">NaN (empty)</option><option value="0">0</option><option value="-9999">−9999</option></select></span></div>
+      <label class="ck"><input type="checkbox" id="sPanels">Include panels in the tables and cubes</label>
+      <h3>Names</h3>
+      <input type="text" id="pattern" value="{time}_{patch}" aria-label="Name pattern">
+      <p class="note">Use {time}, {patch}, {camera}, {file}. Example: <b id="patEx"></b></p>
+      <div class="row nw"><span>Save to</span><select id="dest" class="grow"><option value="dir">A folder I choose</option><option value="zip">ZIP download</option></select></div>
+      <p class="note" id="estimate"></p>
+      <div class="msg bad" id="runMsg" hidden></div>
+      <div class="row"><button class="main" id="bRun">Save results</button><button id="bStop" hidden>Stop</button></div>
+      <progress id="prog" max="1" value="0" hidden></progress>
+      <div id="log" hidden aria-live="polite"></div>
+    </div>
+  </section>
+</div>
+</div>
+
+<div id="work">
+  <div id="welcome"><div>
+    <svg id="strip" viewBox="0 0 600 190" aria-hidden="true" stroke="#22304d" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="10" y="34" width="165" height="120" rx="16" fill="#56616b"/><rect x="22" y="46" width="141" height="22" rx="6" fill="#fff"/><rect x="24" y="80" width="60" height="60" rx="9" fill="#ffd9a8"/><rect x="101" y="80" width="60" height="60" rx="9" fill="#9cc7a0"/><rect x="39" y="95" width="30" height="30" fill="#ffffff66" stroke="#fff" stroke-dasharray="6 5"/><rect x="116" y="95" width="30" height="30" fill="#ffffff66" stroke="#fff" stroke-dasharray="6 5"/><path d="M184 94h20m-7-7 7 7-7 7" fill="none"/><rect x="215" y="34" width="165" height="120" rx="16" fill="#56616b"/><rect x="227" y="46" width="141" height="22" rx="6" fill="#fff"/><rect x="229" y="80" width="60" height="60" rx="9" fill="#e9bd8a"/><rect x="306" y="80" width="60" height="60" rx="9" fill="#7fb58a"/><rect x="244" y="95" width="30" height="30" fill="#ffffff66" stroke="#fff" stroke-dasharray="6 5"/><rect x="321" y="95" width="30" height="30" fill="#ffffff66" stroke="#fff" stroke-dasharray="6 5"/><path d="M389 94h20m-7-7 7 7-7 7" fill="none"/><rect x="420" y="34" width="165" height="120" rx="16" fill="#56616b"/><rect x="432" y="46" width="141" height="22" rx="6" fill="#fff"/><rect x="434" y="80" width="60" height="60" rx="9" fill="#cf9f70"/><rect x="511" y="80" width="60" height="60" rx="9" fill="#639f78"/><rect x="449" y="95" width="30" height="30" fill="#ffffff66" stroke="#fff" stroke-dasharray="6 5"/><rect x="526" y="95" width="30" height="30" fill="#ffffff66" stroke="#fff" stroke-dasharray="6 5"/></svg>
+    <h2>Draw a patch once. Read it in every cube.</h2>
+    <p>Open one hyperspectral cube or a time series, mark your samples, and save their spectra or cubes.</p>
+    <div class="row"><button class="main" id="bFolder2">Choose folder</button><button id="bFiles2">Choose files</button><button id="bDemo">Try the demo</button></div>
+    <p style="margin:18px 0 0;font-size:15px">Only want the SNR of a panel? <button class="link" id="bSnrOnly">Open a cube for SNR</button></p>
+  </div></div>
+  <div id="bar" hidden><div class="seg" id="segView"><button data-v="one" class="on">One time</button><button data-v="all" id="bAll">All times</button></div><button id="bPlay">Play</button><span class="note grow">All times shows every picture in colour, side by side.</span></div>
+  <div id="allBar" hidden>
+    <div class="seg" id="segPlace"><button data-v="same">Same place in all times</button><button data-v="own">Own place in each time</button></div>
+    <div class="seg" id="segZoom"><button data-v="whole">Whole picture</button><button data-v="close">Close-up</button></div>
+    <div class="seg" id="segCam"></div>
+    <div class="row"><button id="bFind" class="main"></button><select id="reach" aria-label="How far samples may have moved"><option value="near">moved a little</option><option value="far">moved a lot</option></select><button id="bFindStop" hidden>Stop</button><button id="bLater" hidden></button></div>
+    <span class="note" id="allInfo" role="status"></span>
+    <div id="chips"></div>
+  </div>
+  <div id="all" hidden></div>
+  <div id="views" hidden></div>
+  <div id="times" hidden></div>
+  <div id="plot" hidden>
+    <div class="ph"><div class="seg" id="segPlot"><button data-v="spec" class="on">Spectrum</button><button data-v="time">Through time</button><button data-v="snr">SNR</button></div><span id="plotInfo"></span><div id="legend"></div></div>
+    <div id="chart"></div>
+  </div>
+</div>
+</main>
+
+<input type="file" id="fFolder" webkitdirectory multiple hidden>
+<input type="file" id="fFiles" multiple hidden>
+<input type="file" id="fSetup" accept=".json" hidden>
+<input type="file" id="fRef" multiple accept=".csv,.txt,.tsv,.dat,.sli,.hdr" hidden>
+<input type="file" id="fWl" accept=".csv,.txt,.tsv" hidden>
+
+<dialog id="help"><div class="dh"><h2>Help and formats</h2><button id="bCloseHelp">Close</button></div><div class="db">
+  <h3>Steps</h3>
+  <ul>
+    <li>Click on the image to place a square. Drag a patch to move it. Arrow keys move the selected patch by 1 pixel, or by 10 with Shift. Delete removes it.</li>
+    <li>Scroll to zoom. Drag an empty area to move the image. In Rectangle mode, hold Space or use the right button to move it.</li>
+    <li>Type the name of the next patch before you click. Numbers count up by themselves: <code>L30_1</code>, <code>L30_2</code>. To put several patches on one sample, click several times, or use <b>Split into</b>.</li>
+    <li>The same position is read in every time point. <b>All times</b> shows all pictures in colour with the patches on them. <b>Play</b> flips through the times.</li>
+    <li>If samples moved between times, choose <b>Own place in each time</b>, pick a patch and click where it is in each picture. Or press <b>Find them for me</b>: it looks for the same pattern in the colour pictures. It finds moved samples, not turned ones. Always look through the result.</li>
+    <li>In All times, scroll moves the page. Hold Ctrl or Cmd while scrolling to zoom one picture.</li>
+    <li>With two cameras, draw only in the first one. The page finds the same details in both pictures (edges, marks, texture), works out where each camera looks, and places the second box itself. A small extra shift is fitted for every patch. If a scene is too smooth to match, click 3 or more equal spots in both pictures, or choose <b>By hand</b>.</li>
+    <li><b>Merge pixel by pixel</b> (step 5) puts both cameras on one pixel grid and saves one cube per patch. <code>camera_match.csv</code> lists the fit for every patch: a score near 1 is a clear match. Errors stay below about one large pixel, so treat pixels on sharp edges with care.</li>
+  </ul>
+  <h3 id="fmts">Cube formats</h3>
+  <table class="t"><tr><th>Files</th><th>Notes</th></tr>
+    <tr><td>ENVI: <code>.hdr</code> with <code>.img .dat .raw .bin .bil .bip .bsq .hyspex .cube .ref .rad</code> or no extension</td><td>BIL, BIP and BSQ. 8, 16, 32 and 64 bit, little or big endian. Both <code>scan.hdr</code> and <code>scan.bil.hdr</code> names work. HySpex, Specim, Headwall and Resonon cameras, and most software, write or export this format.</td></tr>
+    <tr><td>ESRI: <code>.bil .bip .bsq</code> with an ESRI <code>.hdr</code></td><td>No wavelengths inside; add a list.</td></tr>
+    <tr><td>TIFF and GeoTIFF: <code>.tif .tiff</code></td><td>Many bands in one image, or one page per band. Strips or tiles. Uncompressed, LZW, Deflate or PackBits.</td></tr>
+    <tr><td>MATLAB: <code>.mat</code> (version 5 to 7)</td><td>The largest 3-D array is used as lines × samples × bands.</td></tr>
+    <tr><td>NumPy: <code>.npy</code></td><td>3-D array, lines × samples × bands, or bands first.</td></tr>
+    <tr><td>Pictures: <code>.png .jpg .bmp</code></td><td>Opened as 3 bands, only if no cube is found.</td></tr></table>
+  <p style="margin-top:8px">Not readable here: HDF5, NetCDF, MATLAB 7.3, and closed camera files such as Cubert <code>.cu3s</code>. Export those to ENVI or TIFF first.</p>
+  <h3>Panel reflectance files</h3>
+  <table class="t"><tr><td>CSV, TXT, TSV</td><td>Wavelength in the first column, reflectance in the second. More columns become more panels. nm or µm, % or 0–1 are detected. Recommended.</td></tr>
+    <tr><td>TXT, single column</td><td>The count, then all wavelengths, then all values.</td></tr>
+    <tr><td>ENVI spectral library</td><td>Choose the <code>.sli</code> and its <code>.hdr</code> together.</td></tr></table>
+  <h3>How SNR is calculated</h3>
+  <p>For every band: <b>SNR = mean signal ÷ noise standard deviation</b>. The methods differ only in how they get the noise.</p>
+  <ul>
+    <li><b>Line-to-line difference.</b> Subtract each scan line from the next and divide the standard deviation by √2. Slow lamp drift and panel shading cancel out.</li>
+    <li><b>Along the scan.</b> The standard deviation down each detector column, combined over columns. Closest to the laboratory method of measuring the same thing many times. Lamp drift counts as noise.</li>
+    <li><b>Whole panel.</b> The simplest. Dirt, shading and column differences count as noise, so it gives the lowest SNR.</li>
+    <li><b>SSDC</b> (Roger and Arnold, 1996). Predicts each value from its two neighbouring bands and the pixel beside it. What cannot be predicted is noise. Reads too high if the data were already smoothed or bands were interpolated.</li>
+  </ul>
+  <p><b>Radiance or reflectance?</b> Multiplying a band by a constant does not change its SNR, so both work. Radiance or dark-corrected counts are still better, because converting to reflectance adds the noise of the white reference. If this same panel was used for the conversion, its error against the certificate will be near zero by design and says nothing about accuracy.</p>
+  <p><b>What the known reflectance adds.</b> SNR itself does not need it. With it you also get the noise in reflectance units (NEΔR = known reflectance ÷ SNR), the error against the certificate for reflectance cubes, and an SNR estimate for a darker or brighter target. That estimate assumes photon noise: SNR × √(target ÷ panel). For very dark targets the true SNR is lower.</p>
+  <p><b>Spatial binning and resampling</b> average the noise and raise the SNR, so compare only cubes processed the same way.</p>
+  <h3>What is removed as saturated</h3>
+  <ul><li>Values that are not numbers, and the header's <code>data ignore value</code>. A positive flag such as 1000 or 65535 also removes everything above it.</li>
+    <li>Reflectance above 100 %, or raw counts at the detector limit. You can type another limit, or <code>off</code>.</li>
+    <li>On panels only the flag and detector limits are used, because a bright panel can pass 100 % through normal noise.</li>
+    <li>Bands marked bad in the header (<code>bbl</code>) are skipped.</li></ul>
+</div></dialog>
+<script>
+"use strict";
+/* =====================================================================
+   1. Reading cubes
+   Every reader returns a cube:
+     { S, L, B, wl, fwhm, ignore, bbl, scale, dtype, readRows(y0,n) }
+   readRows gives { d, o, sy, sx, sb }: value(y,x,b) = d[o + (y-y0)*sy + x*sx + b*sb]
+   ===================================================================== */
+const TYPES = {1:Uint8Array,2:Int16Array,3:Int32Array,4:Float32Array,5:Float64Array,12:Uint16Array,13:Uint32Array,14:BigInt64Array,15:BigUint64Array};
+const DATA_EXT = ['','.img','.dat','.raw','.bin','.bil','.bip','.bsq','.hyspex','.cube','.ref','.rad','.sli'];
+const TYPE_MAX = {1:255,2:32767,12:65535};
+
+function typed(buf, dt, big){
+  const C = TYPES[dt], n = C.BYTES_PER_ELEMENT;
+  if (big && n > 1){
+    const u = new Uint8Array(buf);
+    for (let i = 0; i + n <= u.length; i += n) for (let a = i, b = i+n-1; a < b; a++, b--){ const t = u[a]; u[a] = u[b]; u[b] = t; }
+  }
+  const v = new C(buf, 0, Math.floor(buf.byteLength/n));
+  return dt === 14 || dt === 15 ? Float64Array.from(v, Number) : v;
+}
+function parseHeader(text){
+  const h = {};
+  for (const m of text.replace(/^﻿/,'').matchAll(/^[ \t]*([^=\n;{}]+?)[ \t]*=[ \t]*(\{[^}]*\}|[^\r\n]*)/gm)) h[m[1].toLowerCase().replace(/\s+/g,' ')] = m[2].trim();
+  return h;
+}
+const braces = s => s.replace(/^\{/,'').replace(/\}$/,'').trim();
+function nums(s){ if (!s) return null; const a = braces(s).split(/[,\s]+/).filter(Boolean).map(Number); return a.length && a.every(v => !isNaN(v)) ? a : null; }
+function toNm(wl, units){
+  if (!wl) return null;
+  const u = (units||'').toLowerCase();
+  if (/index|unknown/.test(u) && !(wl[0] >= 200 || Math.max(...wl) < 30)) return null;
+  if (/wavenumber|ghz|mhz/.test(u)) return null;
+  return /micro|µm|^um/.test(u) || Math.max(...wl) < 30 ? wl.map(v => v*1000) : wl;
+}
+function rawCube(file, m){                       // plain binary: ENVI, ESRI, NPY
+  const bps = TYPES[m.dtype].BYTES_PER_ELEMENT, {S,L,B,offset} = m;
+  const cube = {...m, bps, rowBytes:S*B*bps};
+  const get = async (a, n) => typed(await file.slice(offset+a*bps, offset+(a+n)*bps).arrayBuffer(), m.dtype, m.big);
+  cube.get = get;
+  cube.readRows = async (y0, n) => {
+    if (m.inter === 'bil') return {d:await get(y0*S*B, n*S*B), o:0, sy:S*B, sx:1, sb:S};
+    if (m.inter === 'bip') return {d:await get(y0*S*B, n*S*B), o:0, sy:S*B, sx:B, sb:1};
+    let d = null;                                // bsq: one slice per band
+    for (let b = 0; b < B; b += 16){
+      const part = await Promise.all(Array.from({length:Math.min(16,B-b)}, (_,i) => get(((b+i)*L+y0)*S, n*S)));
+      part.forEach((p,i) => { d = d || new p.constructor(n*S*B); d.set(p, (b+i)*n*S); });
+    }
+    return {d, o:0, sy:S, sx:1, sb:n*S};
+  };
+  return cube;
+}
+function memCube(d, m, sy, sx, sb){ return {...m, rowBytes:m.S*m.B*4, mem:true, readRows:async y0 => ({d, o:y0*sy, sy, sx, sb})}; }
+
+function enviMeta(text, name){
+  const t = text.replace(/^﻿/,'').trimStart();
+  if (!/^ENVI/i.test(t)) return esriMeta(t, name);
+  const h = parseHeader(t), g = (k,d) => h[k] !== undefined ? h[k] : d;
+  const dt = +g('data type', NaN), B = +h.bands, inter = g('interleave','bsq').toLowerCase();
+  if (!TYPES[dt]) throw Error(`${name}: data type ${h['data type']} is not supported (complex or unknown numbers)`);
+  if (+g('file compression',0)) throw Error(`${name}: the data file is compressed. Save it uncompressed`);
+  if (!(+h.samples > 0 && B > 0)) throw Error(`${name}: the header has no samples or bands`);
+  if (!['bil','bip','bsq'].includes(inter)) throw Error(`${name}: unknown interleave "${inter}"`);
+  const len = a => a && a.length === B ? a : null;
+  const num = k => { const v = h[k] === undefined ? NaN : parseFloat(braces(h[k])); return isNaN(v) ? null : v; };
+  const gain = len(nums(h['data gain values']));
+  return {S:+h.samples, L:+h.lines||0, B, dtype:dt, big:+g('byte order',0) === 1, offset:+g('header offset',0), inter,
+    wl:toNm(len(nums(h.wavelength)), h['wavelength units']), fwhm:len(nums(h.fwhm)), units:h['wavelength units'],
+    ignore:h['data ignore value'] === undefined ? null : num('data ignore value'),
+    bbl:len(nums(h.bbl)), scale:num('reflectance scale factor'), ceiling:num('ceiling')||num('data ceiling'), def:nums(h['default bands']), gain,
+    library:/spectral library/i.test(h['file type']||''), names:h['spectra names'] ? braces(h['spectra names']).split(',').map(s => s.trim()) : null, dataFile:h['data file']};
+}
+function esriMeta(t, name){
+  const h = {}; for (const l of t.split(/\r?\n/)){ const p = l.trim().split(/\s+/); if (p.length > 1) h[p[0].toUpperCase()] = p[1]; }
+  if (!h.NROWS || !h.NCOLS) throw Error(`${name}: not an ENVI or ESRI header`);
+  const bits = +(h.NBITS||8), pt = (h.PIXELTYPE||'').toUpperCase(), S = +h.NCOLS, L = +h.NROWS, B = +(h.NBANDS||1), inter = (h.LAYOUT||'bil').toLowerCase();
+  const dtype = pt === 'FLOAT' ? (bits === 64 ? 5 : 4) : pt === 'SIGNEDINT' ? {16:2,32:3}[bits] : {8:1,16:12,32:13}[bits];
+  if (!dtype || !['bil','bip','bsq'].includes(inter)) throw Error(`${name}: this ESRI layout is not supported`);
+  const row = inter === 'bsq' ? S*bits/8 : S*B*bits/8;
+  if ((+h.TOTALROWBYTES && +h.TOTALROWBYTES !== row) || +h.BANDGAPBYTES) throw Error(`${name}: rows with padding bytes are not supported`);
+  return {S, L, B, dtype, big:/^M/i.test(h.BYTEORDER||'I'), offset:+(h.SKIPBYTES||0), inter, wl:null, ignore:h.NODATA === undefined ? null : +h.NODATA};
+}
+async function openEnvi(hdrText, dataFile, name){
+  const m = enviMeta(hdrText, name), need = m.S*m.B*TYPES[m.dtype].BYTES_PER_ELEMENT, have = Math.floor((dataFile.size-m.offset)/need);
+  if (!m.L || have < m.L){
+    if (m.inter === 'bsq' || have < 1) throw Error(`${name}: the data file is smaller than the header says`);
+    m.warn = m.L ? `${name}: only ${have} of ${m.L} lines are in the file` : ''; m.L = have;
+  }
+  return rawCube(dataFile, m);
+}
+async function openNpy(file){
+  const u = new Uint8Array(await file.slice(0, 65536).arrayBuffer()), v = new DataView(u.buffer);
+  if (u[0] !== 0x93) throw Error(`${file.name}: not a NumPy file`);
+  const big = u[6] > 1, n = big ? v.getUint32(8,true) : v.getUint16(8,true), off = (big?12:10)+n;
+  const h = new TextDecoder().decode(u.subarray(big?12:10, off));
+  const ds = /'descr':\s*'([<>|=])(\w\d+)'/.exec(h), sh = (/'shape':\s*\(([^)]*)\)/.exec(h)||['',''])[1].split(',').map(s => s.trim()).filter(Boolean).map(Number);
+  const dtype = ds && {u1:1,i2:2,i4:3,f4:4,f8:5,u2:12,u4:13,i8:14,u8:15}[ds[2]];
+  if (!dtype) throw Error(`${file.name}: this NumPy number type is not supported`);
+  if (sh.length !== 3) throw Error(`${file.name}: needs a 3-D array, this one has ${sh.length} dimensions`);
+  const first = sh[0] < sh[1] && sh[0] < sh[2], m = {dtype, big:ds[1] === '>', offset:off, wl:null, ignore:null};
+  if (first) Object.assign(m, {B:sh[0], L:sh[1], S:sh[2], inter:'bsq'}); else Object.assign(m, {L:sh[0], S:sh[1], B:sh[2], inter:'bip'});
+  if (!/'fortran_order':\s*True/.test(h)) return rawCube(file, m);
+  const d = typed(await file.slice(off).arrayBuffer(), dtype, m.big);
+  return first ? memCube(d, m, m.B, m.B*m.L, 1) : memCube(d, m, 1, m.L, m.L*m.S);
+}
+async function unzip(bytes, kind='deflate'){
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream(kind))).arrayBuffer());
+}
+async function openMat(file){
+  const all = new Uint8Array(await file.arrayBuffer()), head = new TextDecoder('latin1').decode(all.subarray(0,124));
+  if (/MATLAB 7\.3/.test(head) || (all[0] === 0x89 && all[1] === 0x48)) throw Error(`${file.name}: MATLAB 7.3 files are not supported. In MATLAB use save(..., '-v7')`);
+  const le = all[126] === 0x49, MI = {1:Int8Array,2:Uint8Array,3:Int16Array,4:Uint16Array,5:Int32Array,6:Uint32Array,7:Float32Array,9:Float64Array}, arrays = [];
+  const tag = (u, p) => {
+    const v = new DataView(u.buffer, u.byteOffset), a = v.getUint32(p, le);
+    if (a >>> 16) return {type:a & 0xffff, size:a >>> 16, at:p+4, next:p+8};
+    const size = v.getUint32(p+4, le); return {type:a, size, at:p+8, next:p+8+(a === 15 ? size : Math.ceil(size/8)*8)};
+  };
+  const arr = (u, t) => {
+    const C = MI[t.type]; if (!C) return null; const b = u.slice(t.at, t.at+t.size), n = C.BYTES_PER_ELEMENT;
+    if (!le && n > 1) for (let i = 0; i < b.length; i += n) b.subarray(i, i+n).reverse();
+    return new C(b.buffer, 0, t.size/n);
+  };
+  const walk = async (u, p, end) => {
+    while (p + 8 <= end){
+      const t = tag(u, p);
+      if (t.type === 15){ const z = await unzip(u.subarray(t.at, t.at+t.size)); await walk(z, 0, z.length); }
+      else if (t.type === 14){
+        const f = tag(u, t.at), cls = u[le ? f.at : f.at+3], dT = tag(u, f.next), dims = arr(u, dT), nT = tag(u, dT.next);
+        const name = new TextDecoder().decode(u.subarray(nT.at, nT.at+nT.size));
+        if (cls >= 6 && cls <= 13 && dims){ const d = arr(u, tag(u, nT.next)); if (d) arrays.push({name, dims:[...dims], d}); }
+      }
+      p = t.next;
+    }
+  };
+  await walk(all, 128, all.length);
+  const c = arrays.filter(a => a.dims.length === 3).sort((a,b) => b.d.length-a.d.length)[0];
+  if (!c) throw Error(`${file.name}: no 3-D array found`);
+  const [L,S,B] = c.dims, w = arrays.find(a => a.d.length === B && a !== c && /wave|lambda|wl|band/i.test(a.name));
+  const dtype = c.d instanceof Float64Array ? 5 : c.d instanceof Float32Array ? 4 : c.d instanceof Uint8Array ? 1 : c.d instanceof Int16Array ? 2 : c.d instanceof Uint16Array ? 12 : 3;
+  return memCube(c.d, {S, L, B, dtype, wl:w ? toNm([...w.d].map(Number),'') : null, ignore:null}, 1, L, L*S);
+}
+function lzw(src){
+  let out = new Uint8Array(src.length*4), n = 0, bits = 9, acc = 0, have = 0, next = 258, prev = -1;
+  const pre = new Int32Array(4097), ch = new Uint8Array(4097), ln = new Int32Array(4097);
+  for (let i = 0; i < 256; i++){ ch[i] = i; ln[i] = 1; pre[i] = -1; }
+  const put = c => { const l = ln[c]; while (n+l > out.length){ const t = new Uint8Array(out.length*2); t.set(out); out = t; } let p = n+l-1, k = c; while (k >= 0){ out[p--] = ch[k]; k = pre[k]; } n += l; return out[n-l]; };
+  for (const byte of src){
+    acc = ((acc << 8) | byte) & 0xffffff; have += 8;
+    if (have < bits) continue;
+    const c = (acc >> (have-bits)) & ((1 << bits)-1); have -= bits;
+    if (c === 257) break;
+    if (c === 256){ bits = 9; next = 258; prev = -1; continue; }
+    if (prev < 0){ put(c); prev = c; continue; }
+    if (c < next){ const f = put(c); if (next < 4096){ pre[next] = prev; ch[next] = f; ln[next] = ln[prev]+1; next++; } }
+    else { let k = prev; while (pre[k] >= 0) k = pre[k]; pre[next] = prev; ch[next] = ch[k]; ln[next] = ln[prev]+1; next++; put(c); }
+    if (next >= (1 << bits)-1 && bits < 12) bits++;
+    prev = c;
+  }
+  return out.subarray(0, n);
+}
+function packbits(s){ const o = []; for (let i = 0; i < s.length;){ const n = s[i++] << 24 >> 24; if (n >= 0){ for (let k = 0; k <= n; k++) o.push(s[i++]); } else if (n !== -128){ const v = s[i++]; for (let k = 0; k < 1-n; k++) o.push(v); } } return Uint8Array.from(o); }
+async function openTiff(file){
+  const rd = async (a, n) => new DataView(await file.slice(a, a+n).arrayBuffer());
+  let v = await rd(0, 16); const le = v.getUint16(0) === 0x4949, magic = v.getUint16(2, le), bigT = magic === 43;
+  if (magic !== 42 && !bigT) throw Error(`${file.name}: not a TIFF file`);
+  const SZ = {1:1,2:1,3:2,4:4,5:8,6:1,7:1,8:2,9:4,11:4,12:8,13:4,16:8,17:8,18:8}, pages = [];
+  let at = bigT ? Number(v.getBigUint64(8, le)) : v.getUint32(4, le);
+  while (at && pages.length < 5000){
+    const cv = await rd(at, 8), n = bigT ? Number(cv.getBigUint64(0, le)) : cv.getUint16(0, le), es = bigT ? 20 : 12, h0 = bigT ? 8 : 2;
+    const d = await rd(at+h0, n*es+(bigT?8:4)), T = {};
+    for (let i = 0; i < n; i++){
+      const p = i*es, id = d.getUint16(p, le), ty = d.getUint16(p+2, le), c = bigT ? Number(d.getBigUint64(p+4, le)) : d.getUint32(p+4, le), sz = (SZ[ty]||1)*c, inl = bigT ? 8 : 4, q = p+(bigT?12:8);
+      const x = sz <= inl ? new DataView(d.buffer, q, inl) : await rd(bigT ? Number(d.getBigUint64(q, le)) : d.getUint32(q, le), sz);
+      if (ty === 2) T[id] = new TextDecoder().decode(new Uint8Array(x.buffer, x.byteOffset, c)).replace(/\0.*$/s,'');
+      else T[id] = Array.from({length:c}, (_,k) => ty === 3 ? x.getUint16(k*2, le) : ty === 4 || ty === 13 ? x.getUint32(k*4, le) : ty === 16 || ty === 18 ? Number(x.getBigUint64(k*8, le)) : ty === 12 ? x.getFloat64(k*8, le) : ty === 11 ? x.getFloat32(k*4, le) : x.byteLength > k ? x.getUint8(k) : 0);
+    }
+    pages.push(T); at = bigT ? Number(d.getBigUint64(n*es, le)) : d.getUint32(n*es, le);
+  }
+  if (!pages.length || !pages[0][256]) throw Error(`${file.name}: the TIFF file is damaged or empty`);
+  const P = pages[0], S = P[256][0], L = P[257][0], spp = (P[277]||[1])[0], bits = (P[258]||[1])[0], sf = (P[339]||[1])[0];
+  const same = pages.filter(p => p[256][0] === S && p[257][0] === L && (p[277]||[1])[0] === spp && (p[258]||[1])[0] === bits), used = spp > 1 ? [P] : same, B = spp*used.length;
+  const dtype = sf === 3 ? {32:4,64:5}[bits] : sf === 2 ? {16:2,32:3}[bits] : {8:1,16:12,32:13}[bits];
+  if (!dtype) throw Error(`${file.name}: ${bits}-bit TIFF is not supported`);
+  const comp = (P[259]||[1])[0]; if (![1,5,8,32946,32773].includes(comp)) throw Error(`${file.name}: this TIFF compression is not supported. Save it uncompressed or with LZW`);
+  const bps = bits/8, cache = new Map(); let cached = 0;
+  const chunk = async (pi, i, w, h, c) => {       // decoded strip or tile
+    const key = pi+'/'+i; if (cache.has(key)) return cache.get(key);
+    const T = used[pi], a = (T[324]||T[273])[i], n = (T[325]||T[279])[i];
+    let u = new Uint8Array(await file.slice(a, a+n).arrayBuffer());
+    if (comp === 5) u = lzw(u); else if (comp === 8 || comp === 32946) u = await unzip(u); else if (comp === 32773) u = packbits(u);
+    const want = w*h*c*bps; if (u.length !== want){ const t = new Uint8Array(want); t.set(u.subarray(0, want)); u = t; }
+    const pr = (T[317]||[1])[0]; let d;
+    if (pr === 3){
+      const row = w*c*bps, o = new Uint8Array(want);
+      for (let y = 0; y < h; y++){ const r = u.subarray(y*row, (y+1)*row); for (let k = c; k < row; k++) r[k] += r[k-c]; for (let k = 0; k < w*c; k++) for (let b = 0; b < bps; b++) o[y*row+k*bps+b] = r[(bps-1-b)*w*c+k]; }
+      d = typed(o.buffer, dtype, false);
+    } else {
+      d = typed(u.slice().buffer, dtype, !le);
+      if (pr === 2) for (let y = 0; y < h; y++) for (let k = c, r = y*w*c; k < w*c; k++) d[r+k] += d[r+k-c];
+    }
+    cache.set(key, d); cached += want;
+    while (cached > 3e8 && cache.size > 1){ const k = cache.keys().next().value; cached -= cache.get(k).byteLength; cache.delete(k); }
+    return d;
+  };
+  const readRows = async (y0, n) => {
+    const out = new (dtype === 4 || bits < 32 ? Float32Array : Float64Array)(n*S*B), tiled = !!P[324];
+    const tw = tiled ? P[322][0] : S, th = tiled ? P[323][0] : Math.min((P[278]||[L])[0], L), nx = Math.ceil(S/tw), ny = Math.ceil(L/th);
+    for (let pi = 0; pi < used.length; pi++){
+      const planar = (used[pi][284]||[1])[0] === 2, c = planar ? 1 : spp;
+      for (let pl = 0; pl < (planar ? spp : 1); pl++) for (let ty = Math.floor(y0/th); ty*th < y0+n && ty < ny; ty++) for (let tx = 0; tx < nx; tx++){
+        const h = tiled ? th : Math.min(th, L-ty*th), d = await chunk(pi, pl*nx*ny+ty*nx+tx, tw, h, c);
+        for (let y = Math.max(y0, ty*th); y < Math.min(y0+n, ty*th+h, L); y++) for (let x = 0; x < tw && tx*tw+x < S; x++)
+          for (let k = 0; k < c; k++) out[((y-y0)*S+tx*tw+x)*B + (spp > 1 ? pl+k : pi)] = d[((y-ty*th)*tw+x)*c+k];
+      }
+    }
+    return {d:out, o:0, sy:S*B, sx:B, sb:1};
+  };
+  let wl = null; const meta = P[42112]||''; const ms = [...meta.matchAll(/<Item name="(?:wavelength|center_wavelength)"[^>]*sample="(\d+)"[^>]*>\s*([\d.]+)/gi)];
+  if (ms.length === B){ wl = []; ms.forEach(x => wl[+x[1]] = +x[2]); wl = toNm(wl, ''); }
+  const nd = P[42113] === undefined ? null : parseFloat(P[42113]);
+  return {S, L, B, dtype, wl, ignore:isNaN(nd) ? null : nd, rowBytes:S*B*4, mem:true, readRows};
+}
+async function openPicture(file){
+  const b = await createImageBitmap(file), c = new OffscreenCanvas(b.width, b.height), x = c.getContext('2d'); x.drawImage(b, 0, 0);
+  return memCube(x.getImageData(0, 0, b.width, b.height).data, {S:b.width, L:b.height, B:3, dtype:1, wl:null, ignore:null, picture:true}, b.width*4, 4, 1);
+}
+
+/* Read many rectangles with as little disk reading as possible. Yields {i, d, w, h, B}, d = pixels × bands. */
+async function* readRects(cube, rects, tick = async () => {}){
+  const {S,L,B} = cube, bytes = r => r.w*r.h*B*4, order = rects.map((r,i) => i).sort((a,b) => rects[a].y-rects[b].y);
+  const Out = [3,5,13,14,15].includes(cube.dtype) ? Float64Array : Float32Array;
+  for (const r of rects) if (bytes(r) > 1.5e9) throw Error(`A patch of ${r.w} × ${r.h} pixels is too large for the browser's memory`);
+  for (let a = 0; a < order.length;){
+    let e = a, sum = 0; while (e < order.length && (e === a || sum+bytes(rects[order[e]]) < 4e8)) sum += bytes(rects[order[e++]]);
+    const grp = order.slice(a, e).map(i => ({i, r:rects[i], d:new Out(rects[i].w*rects[i].h*B)})); a = e;
+    const spans = []; for (const {r} of grp){ const l = spans.at(-1); if (l && r.y <= l[1]) l[1] = Math.max(l[1], r.y+r.h); else spans.push([r.y, r.y+r.h]); }
+    const step = Math.max(1, Math.floor(6.4e7/cube.rowBytes));
+    for (const [s0,s1] of spans) for (let y0 = s0; y0 < Math.min(s1,L); y0 += step){
+      const n = Math.min(step, s1-y0, L-y0), k = await cube.readRows(y0, n);
+      for (const {r,d} of grp) for (let y = Math.max(y0, r.y); y < Math.min(y0+n, r.y+r.h); y++) for (let x = 0; x < r.w; x++){
+        let p = k.o+(y-y0)*k.sy+(r.x+x)*k.sx, q = ((y-r.y)*r.w+x)*B;
+        for (let b = 0; b < B; b++, p += k.sb) d[q++] = k.d[p];
+      }
+      await tick();
+    }
+    for (const g of grp) yield {i:g.i, d:g.d, w:g.r.w, h:g.r.h, B};
+  }
+}
+
+/* =====================================================================
+   2. Cleaning, statistics, SNR
+   ===================================================================== */
+const medianOf = a => { const s = Float64Array.from(a).sort(), n = s.length; return n ? (n % 2 ? s[n>>1] : (s[n/2-1]+s[n/2])/2) : NaN; };
+function usedBands(cube, skip){
+  const out = []; for (let b = 0; b < cube.B; b++){ const w = cube.wl ? cube.wl[b] : b+1; if (cube.bbl && !cube.bbl[b]) continue; if (skip.some(([a,z]) => w >= a && w <= z)) continue; out.push(b); } return out;
+}
+/* True when v is a flag value. A positive flag (1000, 65535) also covers larger values. */
+function flagTest(ignore){
+  if (ignore === null || ignore === undefined || isNaN(ignore) || ignore === 0) return () => false;
+  const f = Math.fround(ignore); return ignore > 0 ? v => v >= f : v => v === f || v === ignore;
+}
+/* limit: {max, inclusive, neg}. mode: 'pixel' | 'value'. Returns a copy with NaN where removed. */
+function clean(raw, cube, o){
+  const {w,h,B} = raw, N = w*h, bands = o.bands, d = raw.d.slice(), bad = new Uint8Array(N), isFlag = flagTest(cube.ignore);
+  if (o.sat){
+    for (let i = 0; i < N; i++){
+      let zero = true, hit = false;
+      for (const b of bands){
+        const v = d[i*B+b]; if (v !== 0) zero = false;
+        if (!isFinite(v) || isFlag(v) || (o.incl ? v >= o.max : v > o.max) || (o.neg && v < 0)){ hit = true; if (o.mode === 'value') d[i*B+b] = NaN; else break; }
+      }
+      if (cube.ignore === 0 && zero && !hit) { bad[i] = 1; continue; }
+      if (hit) bad[i] = o.mode === 'value' ? 2 : 1;
+    }
+  }
+  if (o.outK){
+    const m = new Float64Array(N).fill(NaN);
+    for (let i = 0; i < N; i++) if (bad[i] !== 1){ let s = 0, c = 0; for (const b of bands){ const v = d[i*B+b]; if (isFinite(v)){ s += v; c++; } } if (c) m[i] = s/c; }
+    const ok = m.filter(isFinite), med = medianOf(ok), mad = 1.4826*medianOf(ok.map(v => Math.abs(v-med)));
+    if (mad > 0) for (let i = 0; i < N; i++) if (Math.abs(m[i]-med) > o.outK*mad) bad[i] = 3;
+  }
+  for (let i = 0; i < N; i++) if (bad[i] === 1 || bad[i] === 3) d.fill(NaN, i*B, (i+1)*B);
+  if (o.spat) spatialMedian(d, w, h, B, bands);
+  if (o.pcaK) pca(d, N, B, bands, o.pcaK);
+  if (o.spec) smoothSpectra(d, N, B, segments(bands), o.spec);
+  return {d, w, h, B, bad, n:N, removed:bad.reduce((s,v) => s+(v === 1 || v === 3), 0), partial:bad.reduce((s,v) => s+(v === 2), 0)};
+}
+function segments(bands){ const s = []; for (const b of bands){ const l = s.at(-1); if (l && l.at(-1) === b-1) l.push(b); else s.push([b]); } return s; }
+function spatialMedian(d, w, h, B, bands){
+  const p = new Float64Array(w*h), t = [];
+  for (const b of bands){
+    for (let i = 0; i < w*h; i++) p[i] = d[i*B+b];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){
+      if (isNaN(p[y*w+x])) continue; t.length = 0;
+      for (let yy = Math.max(0,y-1); yy <= Math.min(h-1,y+1); yy++) for (let xx = Math.max(0,x-1); xx <= Math.min(w-1,x+1); xx++){ const v = p[yy*w+xx]; if (!isNaN(v)){ let k = t.length; while (k && t[k-1] > v){ t[k] = t[k-1]; k--; } t[k] = v; } }
+      const n = t.length; d[(y*w+x)*B+b] = n % 2 ? t[n>>1] : (t[n/2-1]+t[n/2])/2;
+    }
+  }
+}
+function solve(A, b){                             // small dense system, partial pivoting
+  const n = b.length, M = A.map((r,i) => [...r, b[i]]);
+  for (let i = 0; i < n; i++){
+    let p = i; for (let r = i+1; r < n; r++) if (Math.abs(M[r][i]) > Math.abs(M[p][i])) p = r;
+    if (Math.abs(M[p][i]) < 1e-13) return null; [M[i],M[p]] = [M[p],M[i]];
+    for (let r = 0; r < n; r++) if (r !== i){ const f = M[r][i]/M[i][i]; if (f) for (let c = i; c <= n; c++) M[r][c] -= f*M[i][c]; }
+  }
+  return M.map((r,i) => r[n]/r[i]);
+}
+function sgWeights(l, r, order){                  // weights for the value at 0 from points -l..r
+  const n = l+r+1, p = Math.min(order, n-1), s = Math.max(l, r, 1), A = Array.from({length:p+1}, () => Array(p+1).fill(0));
+  for (let k = -l; k <= r; k++) for (let i = 0; i <= p; i++) for (let j = 0; j <= p; j++) A[i][j] += (k/s)**(i+j);
+  const c = solve(A, [1, ...Array(p).fill(0)]); return Array.from({length:n}, (_,q) => c.reduce((t,a,i) => t+a*((q-l)/s)**i, 0));
+}
+function smoothSpectra(d, N, B, segs, {m, win, order}){
+  const H = Math.max(1, Math.floor(win/2));
+  for (const seg of segs){
+    const n = seg.length, b0 = seg[0], v = new Float64Array(n), W = [];
+    for (let k = 0; k < n; k++){
+      let l = Math.min(H, k), r = Math.min(H, n-1-k);
+      if (m === 'sg'){ if (l < H) r = Math.min(n-1-k, 2*H-l); else if (r < H) l = Math.min(k, 2*H-r); W.push({l, w:sgWeights(l, r, order)}); }
+      else { const s = H/2, w = []; for (let q = -l; q <= r; q++) w.push(Math.exp(-q*q/(2*s*s))); W.push({l, w}); }
+    }
+    for (let i = 0; i < N; i++){
+      let miss = 0; for (let k = 0; k < n; k++){ v[k] = d[i*B+b0+k]; if (isNaN(v[k])) miss++; }
+      if (miss === n) continue;
+      for (let k = 0; k < n; k++){
+        if (isNaN(v[k])) continue; const {l, w} = W[k]; let s = 0, t = 0, hole = false;
+        if (m === 'med'){ const a = []; for (let q = 0; q < w.length; q++){ const x = v[k-l+q]; if (!isNaN(x)) a.push(x); } d[i*B+b0+k] = medianOf(a); continue; }
+        for (let q = 0; q < w.length; q++){ const x = v[k-l+q]; if (isNaN(x)) hole = true; else { s += w[q]*x; t += w[q]; } }
+        if (m === 'gauss') d[i*B+b0+k] = s/t; else if (!hole) d[i*B+b0+k] = s;   // SG needs a full window
+      }
+    }
+  }
+}
+function pca(d, N, B, bands, K){
+  const n = bands.length, rows = []; for (let i = 0; i < N; i++) if (bands.every(b => isFinite(d[i*B+b]))) rows.push(i);
+  if (rows.length < 3 || K >= n) return;
+  const mean = new Float64Array(n); for (const i of rows) for (let k = 0; k < n; k++) mean[k] += d[i*B+bands[k]]/rows.length;
+  const C = new Float64Array(n*n), st = Math.max(1, Math.floor(rows.length/3000)), z = new Float64Array(n);
+  for (let q = 0; q < rows.length; q += st){ for (let k = 0; k < n; k++) z[k] = d[rows[q]*B+bands[k]]-mean[k]; for (let a = 0; a < n; a++) for (let b = a, za = z[a]; b < n; b++) C[a*n+b] += za*z[b]; }
+  for (let a = 0; a < n; a++) for (let b = 0; b < a; b++) C[a*n+b] = C[b*n+a];
+  const m = Math.min(n, K+8); let seed = 1; const rnd = () => (seed = seed*16807 % 2147483647)/2147483647-.5;
+  let V = Array.from({length:m}, () => Float64Array.from({length:n}, rnd)), lam = [];
+  const ortho = () => V.forEach((v,i) => { for (let r = 0; r < 2; r++) for (let j = 0; j < i; j++){ let s = 0; for (let k = 0; k < n; k++) s += v[k]*V[j][k]; for (let k = 0; k < n; k++) v[k] -= s*V[j][k]; } const l = Math.hypot(...v)||1; for (let k = 0; k < n; k++) v[k] /= l; });
+  ortho();
+  for (let it = 0; it < 40; it++){ V = V.map(v => { const o = new Float64Array(n); for (let a = 0; a < n; a++){ let s = 0; for (let b = 0; b < n; b++) s += C[a*n+b]*v[b]; o[a] = s; } return o; }); ortho(); }
+  V = V.slice(0, K);
+  for (const i of rows){
+    const t = V.map(v => { let s = 0; for (let k = 0; k < n; k++) s += (d[i*B+bands[k]]-mean[k])*v[k]; return s; });
+    for (let k = 0; k < n; k++){ let s = mean[k]; for (let j = 0; j < K; j++) s += t[j]*V[j][k]; d[i*B+bands[k]] = s; }
+  }
+}
+function stats(c, bands, want){                   // want: {med, std}
+  const {d,B} = c, N = c.w*c.h, r = {mean:new Float64Array(B).fill(NaN), n:0}; if (want.med) r.med = r.mean.slice(); if (want.std) r.std = r.mean.slice();
+  const col = new Float64Array(N), cnt = [];
+  for (const b of bands){
+    let s = 0, n = 0; for (let i = 0; i < N; i++){ const v = d[i*B+b]; if (isFinite(v)){ col[n++] = v; s += v; } }
+    cnt.push(n); if (!n) continue; const m = r.mean[b] = s/n;
+    if (want.std){ let q = 0; for (let i = 0; i < n; i++) q += (col[i]-m)**2; r.std[b] = n > 1 ? Math.sqrt(q/(n-1)) : NaN; }
+    if (want.med){ const t = col.subarray(0,n).sort(); r.med[b] = n % 2 ? t[n>>1] : (t[n/2-1]+t[n/2])/2; }
+  }
+  r.n = cnt.length ? cnt.reduce((a,b) => Math.min(a,b)) : 0; return r;
+}
+/* SNR per band. dark: (column, band) => value. Returns {mean, sd, snr} arrays of length B. */
+function snr(c, bands, method, dark, x0 = 0){
+  const {d,w,h,B} = c, out = {mean:new Float64Array(B).fill(NaN), sd:new Float64Array(B).fill(NaN), snr:new Float64Array(B).fill(NaN)};
+  const segOf = new Set(bands);
+  for (const b of bands){
+    const at = (y,x) => d[(y*w+x)*B+b]; let s = 0, n = 0, sd = NaN;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){ const v = at(y,x); if (isFinite(v)){ s += v-dark(x0+x,b); n++; } }
+    if (n < 4) continue; const mean = s/n;
+    if (method === 'roi'){ let q = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){ const v = at(y,x); if (isFinite(v)) q += (v-dark(x0+x,b)-mean)**2; } sd = Math.sqrt(q/(n-1)); }
+    else if (method === 'col'){ let q = 0, f = 0; for (let x = 0; x < w; x++){ let m = 0, k = 0; for (let y = 0; y < h; y++){ const v = at(y,x); if (isFinite(v)){ m += v; k++; } } if (k < 2) continue; m /= k; for (let y = 0; y < h; y++){ const v = at(y,x); if (isFinite(v)) q += (v-m)**2; } f += k-1; } sd = Math.sqrt(q/f); }
+    else if (method === 'diff'){
+      let m = 0, k = 0; const D = []; for (let y = 1; y < h; y++) for (let x = 0; x < w; x++){ const v = at(y,x)-at(y-1,x); if (isFinite(v)){ D.push(v); m += v; k++; } }
+      m /= k; let q = 0; for (const v of D) q += (v-m)**2; sd = Math.sqrt(q/(k-1)/2);
+    } else {                                       // SSDC: regress on two bands and one neighbour
+      const p1 = segOf.has(b-1) ? b-1 : b+2, p2 = segOf.has(b+1) ? b+1 : b-2; if (!segOf.has(p1) || !segOf.has(p2)) continue;
+      const rows = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){ const nx = x ? x-1 : 1; if (w < 2) break; const i = (y*w+x)*B, r = [d[i+p1], d[i+p2], d[(y*w+nx)*B+b], d[i+b]]; if (r.every(isFinite)) rows.push(r); }
+      if (rows.length < 8) continue; const mu = [0,1,2,3].map(k => rows.reduce((t,r) => t+r[k],0)/rows.length), A = [0,1,2].map(() => [0,0,0]), g = [0,0,0];
+      const sc = mean || 1; for (const r of rows){ const z = r.map((v,k) => (v-mu[k])/sc); for (let i = 0; i < 3; i++){ g[i] += z[i]*z[3]; for (let j = 0; j < 3; j++) A[i][j] += z[i]*z[j]; } }
+      const n1 = rows.length; const co = solve(A.map(r => r.map(v => v/n1*1e6)), g.map(v => v/n1*1e6)) || [0,0,0];
+      let q = 0; for (const r of rows){ const e = r[3]-mu[3]-co[0]*(r[0]-mu[0])-co[1]*(r[1]-mu[1])-co[2]*(r[2]-mu[2]); q += e*e; } sd = Math.sqrt(q/(n1-4));
+    }
+    out.mean[b] = mean; out.sd[b] = sd; out.snr[b] = sd > 0 ? mean/sd : NaN;
+  }
+  return out;
+}
+
+/* =====================================================================
+   3. Panel certificates, output files
+   ===================================================================== */
+function tidySpectrum(name, wl, r, pct){
+  const p = wl.map((w,i) => [w, r[i]]).filter(q => isFinite(q[0]) && isFinite(q[1])).sort((a,b) => a[0]-b[0]);
+  if (p.length < 2) throw Error(`${name}: fewer than two values found`);
+  const um = p.at(-1)[0] < 30, per = pct ?? medianOf(p.map(q => q[1])) > 1.5;
+  return {name, wl:p.map(q => um ? q[0]*1000 : q[0]), r:p.map(q => per ? q[1]/100 : q[1])};
+}
+function parseTextSpectra(text, name){
+  const semi = text.includes(';') || (/\t/.test(text) && /\d,\d/.test(text)), rows = [];
+  let head = null;
+  for (const l of text.replace(/^﻿/,'').split(/\r?\n/)){
+    if (!l.trim()) continue; const c = (semi ? l.replace(/(\d),(\d)/g,'$1.$2').split(/[;\t]/) : l.trim().split(/\s*[,\t]\s*|\s+/)).map(s => s.trim());
+    const v = c.map(s => s === '' ? NaN : Number(s)); if (isFinite(v[0])) rows.push(v); else if (!rows.length) head = semi || l.includes(',') || l.includes('\t') ? l.split(semi ? /[;\t]/ : /[,\t]/).map(s => s.trim()) : c;
+  }
+  if (!rows.length) throw Error(`${name}: no numbers found`);
+  const pct = head && head.slice(1).some(s => /%|percent/i.test(s)) ? true : undefined, wide = rows.filter(r => r.length > 1 && isFinite(r[1])).length;
+  if (wide > rows.length/2){
+    const n = Math.max(...rows.map(r => r.length)), out = [];
+    for (let c = 1; c < n; c++){ const ok = rows.filter(r => isFinite(r[c])); if (ok.length > 1) out.push(tidySpectrum(n > 2 ? `${name}, ${head && head[c] || 'column '+(c+1)}` : name, ok.map(r => r[0]), ok.map(r => r[c]), pct)); }
+    return out;
+  }
+  const a = rows.map(r => r[0]), n = a[0];         // count, wavelengths, values
+  if (a.length === 2*n+1) return [tidySpectrum(name, a.slice(1, n+1), a.slice(n+1))];
+  throw Error(`${name}: expected two columns, wavelength and reflectance`);
+}
+async function readReference(files){
+  const out = [], errs = [], by = new Map(files.map(f => [f.name.toLowerCase(), f]));
+  for (const f of files){
+    const low = f.name.toLowerCase(); if (low.endsWith('.sli') && by.has(low.replace(/\.sli$/,'.hdr'))) continue;
+    try {
+      if (low.endsWith('.hdr')){
+        const m = enviMeta(await f.text(), f.name), b = by.get(low.replace(/\.hdr$/,'.sli')) || files.find(g => g !== f && g.name.toLowerCase().replace(/\.[^.]*$/,'') === low.slice(0,-4) && !/\.(csv|txt|tsv)$/i.test(g.name));
+        if (!b) throw Error(`${f.name}: choose its .sli file too`); if (!m.library && m.B > 1) throw Error(`${f.name}: this is an image cube, not a spectral library`);
+        const h = parseHeader(await f.text()), wl = toNm(nums(h.wavelength), m.units); if (!wl || wl.length !== m.S) throw Error(`${f.name}: no wavelengths in the header`);
+        const d = typed(await b.slice(m.offset, m.offset+m.S*m.L*TYPES[m.dtype].BYTES_PER_ELEMENT).arrayBuffer(), m.dtype, m.big);
+        for (let i = 0; i < m.L; i++) out.push(tidySpectrum(m.L > 1 ? `${b.name}, ${m.names && m.names[i] || i+1}` : b.name, wl, [...d.subarray(i*m.S, (i+1)*m.S)], m.scale ? false : undefined));
+      } else if (low.endsWith('.sli')) throw Error(`${f.name}: choose its .hdr file too`);
+      else out.push(...parseTextSpectra(await f.text(), f.name));
+    } catch (e){ errs.push(e.message); }
+  }
+  return {out, errs};
+}
+function interp(ref, w){ const a = ref.wl; if (w < a[0] || w > a.at(-1)) return NaN; let l = 0, h = a.length-1; while (h-l > 1){ const m = (l+h)>>1; if (a[m] <= w) l = m; else h = m; } return ref.r[l]+(ref.r[h]-ref.r[l])*(a[h] === a[l] ? 0 : (w-a[l])/(a[h]-a[l])); }
+
+function enviHeader(m){
+  const L = ['ENVI', `description = {${m.desc.replace(/[{}]/g,'')}}`, `samples = ${m.w}`, `lines = ${m.h}`, `bands = ${m.bands.length}`, 'header offset = 0', 'file type = ENVI Standard', `data type = ${m.dtype}`, 'interleave = bil', 'byte order = 0', `x start = ${m.x+1}`, `y start = ${m.y+1}`];
+  if (m.ignore !== null && m.ignore !== undefined) L.push(`data ignore value = ${m.ignore}`);
+  if (m.scale && m.scale !== 1) L.push(`reflectance scale factor = ${m.scale}`);
+  if (m.wl) L.push('wavelength units = Nanometers', `wavelength = {${m.bands.map(b => +m.wl[b].toFixed(6)).join(', ')}}`);
+  if (m.wl && m.fwhm) L.push(`fwhm = {${m.bands.map(b => m.fwhm[b]).join(', ')}}`);
+  return L.join('\n')+'\n';
+}
+function toBil(d, w, h, B, bands, dtype, fill){
+  const o = new TYPES[dtype](w*h*bands.length); let p = 0;
+  for (let y = 0; y < h; y++) for (const b of bands) for (let x = 0; x < w; x++){ const v = d[(y*w+x)*B+b]; o[p++] = v !== v && fill !== undefined ? fill : v; } return o;
+}
+function npyBytes(d, w, h, B, bands, dtype, fill){
+  const o = new TYPES[dtype](w*h*bands.length); let p = 0; for (let i = 0; i < w*h; i++) for (const b of bands){ const v = d[i*B+b]; o[p++] = v !== v && fill !== undefined ? fill : v; }
+  let t = `{'descr': '${{1:'|u1',2:'<i2',3:'<i4',4:'<f4',5:'<f8',12:'<u2',13:'<u4'}[dtype]}', 'fortran_order': False, 'shape': (${h}, ${w}, ${bands.length}), }`; t = t.padEnd(Math.ceil((t.length+11)/64)*64-11)+'\n';
+  const H = new Uint8Array(10+t.length); H.set([0x93,78,85,77,80,89,1,0,t.length & 255,t.length >> 8]); H.set(new TextEncoder().encode(t), 10); return [H, o];
+}
+const CRC = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++){ let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320^(c >>> 1) : c >>> 1; t[i] = c; } return t; })();
+class Zip {                                        // stored (uncompressed) ZIP, split before 1.9 GB
+  constructor(name, save){ this.name = name; this.save = save; this.part = 0; this.reset(); }
+  reset(){ this.parts = []; this.dir = []; this.at = 0; }
+  async write(path, data){
+    const u = (Array.isArray(data) ? data : [data]).map(p => typeof p === 'string' ? new TextEncoder().encode(p) : new Uint8Array(p.buffer, p.byteOffset, p.byteLength)), size = u.reduce((s,p) => s+p.length, 0);
+    if (this.at && this.at+size > 1.9e9){ this.part++; this.flush(); }
+    let c = ~0; for (const p of u) for (let i = 0; i < p.length; i++) c = CRC[(c^p[i]) & 255]^(c >>> 8); c = ~c >>> 0;
+    const n = new TextEncoder().encode(path), core = new DataView(new ArrayBuffer(26)), now = new Date();
+    [20,0x800,0,(now.getHours() << 11)|(now.getMinutes() << 5)|(now.getSeconds() >> 1),((now.getFullYear()-1980) << 9)|((now.getMonth()+1) << 5)|now.getDate()].forEach((v,i) => core.setUint16(i*2, v, true));
+    [c,size,size].forEach((v,i) => core.setUint32(10+i*4, v, true)); core.setUint16(22, n.length, true);
+    const cb = new Uint8Array(core.buffer), cen = new Uint8Array(46+n.length), dv = new DataView(cen.buffer); dv.setUint32(0, 0x02014b50, true); dv.setUint16(4, 20, true); cen.set(cb, 6); dv.setUint32(42, this.at, true); cen.set(n, 46); this.dir.push(cen);
+    this.parts.push(new Blob([Uint8Array.of(0x50,0x4b,3,4), cb, n, ...u])); this.at += 30+n.length+size;
+  }
+  flush(){
+    if (!this.dir.length) return; const s = this.dir.reduce((a,p) => a+p.length, 0), e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, this.dir.length, true); e.setUint16(10, this.dir.length, true); e.setUint32(12, s, true); e.setUint32(16, this.at, true);
+    this.save(new Blob([...this.parts, ...this.dir, e], {type:'application/zip'}), this.name+(this.part ? `_part${this.part}` : '')+'.zip'); this.reset();
+  }
+  close(){ if (this.part) this.part++; this.flush(); }
+}
+/* =====================================================================
+   4. App state and small helpers
+   ===================================================================== */
+const $ = id => document.getElementById(id), qa = (s,e=document) => [...e.querySelectorAll(s)];
+const CAMC = ['#257de0','#f47230'], PANELC = '#6a4ce2', clamp = (v,a,b) => Math.max(a, Math.min(b, v)), pause = () => new Promise(r => setTimeout(r));
+const app = {auto:true, match:{}, matching:false, view:'one', perTime:false, close:false, gridCam:0, found:{}, snrs:null, items:[], darks:[], groups:[], cams:[], times:[], cur:0, patches:[], sel:-1, type:'sample', shape:'square', refs:[], align:null, pairs:[], aligning:false, half:null, undo:[], plot:'spec', results:null, running:false, stop:false, demo:false, dirty:false};
+const isFSA = typeof window.showDirectoryPicker === 'function';
+const fmt = v => { const a = Math.abs(v); return !isFinite(v) ? '' : a >= 1000 ? Math.round(v).toLocaleString('en') : a >= 100 ? v.toFixed(0) : a >= 1 ? v.toFixed(2) : v.toFixed(4); };
+const bytesT = b => b > 1e9 ? (b/1e9).toFixed(1)+' GB' : b > 1e6 ? Math.round(b/1e6)+' MB' : Math.ceil(b/1e3)+' kB';
+const safe = s => s.replace(/[\\/:*?"<>|\x00-\x1f]+/g,'-').replace(/\s+/g,' ').trim() || 'unnamed';
+function el(tag, props = {}, ...kids){ const e = document.createElement(tag); for (const [k,v] of Object.entries(props)) k.startsWith('on') ? e.addEventListener(k.slice(2), v) : k in e ? e[k] = v : e.setAttribute(k, v); e.append(...kids); return e; }
+function say(id, text, cls=''){ const m = $(id); m.hidden = !text; m.className = 'msg '+cls; m.textContent = text||''; }
+function download(blob, name){ const a = el('a', {href:URL.createObjectURL(blob), download:name}); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
+const uniq = (name, taken) => { let n = name, i = 2; while (taken.includes(n)) n = `${name}_${i++}`; return n; };
+
+/* =====================================================================
+   5. Finding the cubes in a folder
+   ===================================================================== */
+async function walkDir(dir, path='', depth=0, out=[]){
+  for await (const [name,h] of dir.entries()){
+    if (name.startsWith('.') || /^(patch_results|patches_out|node_modules|__MACOSX)/i.test(name)) continue;
+    if (h.kind === 'file') out.push({dir:path, name, file:() => h.getFile()}); else if (depth < 5) await walkDir(h, path+name+'/', depth+1, out);
+  } return out;
+}
+const fromFiles = files => [...files].map(f => { const p = (f.webkitRelativePath||f.name).split('/'); p.pop(); return {dir:p.length ? p.join('/')+'/' : '', name:f.name, file:async () => f}; }).filter(e => !/(^|\/)(\.|patch_results|patches_out)/i.test(e.dir) && !e.name.startsWith('.'));
+const lru = []; // opened cubes, so .mat and .tif are not decoded again for every step
+async function cubeOf(item){
+  const hit = lru.find(c => c.item === item); if (hit) return hit.cube;
+  const cube = await item.make(); if (item.wl && !cube.wl) cube.wl = item.wl;
+  lru.push({item, cube}); if (lru.length > (cube.mem ? 2 : 40)) lru.shift(); return cube;
+}
+async function discover(entries){
+  say('openMsg', `Reading ${entries.length} files`); await pause();
+  const by = new Map(entries.map(e => [(e.dir+e.name).toLowerCase(), e])), items = [], errs = [], warns = [], libs = [];
+  const add = async (e, stem, make) => { try { const c = await make(); if (c.warn) warns.push(c.warn); items.push({stem, dir:e.dir, path:e.dir+e.name, make, meta:{S:c.S,L:c.L,B:c.B,wl:c.wl,fwhm:c.fwhm,dtype:c.dtype,scale:c.scale,ceiling:c.ceiling,ignore:c.ignore,def:c.def,bbl:c.bbl}}); } catch (x){ errs.push(x.message); } };
+  for (const e of entries){
+    const low = e.name.toLowerCase(), stem = e.name.replace(/\.[^.]*$/,'');
+    if (low.endsWith('.hdr')){
+      let text, m; try { text = await (await e.file()).text(); m = enviMeta(text, e.name); } catch (x){ errs.push(x.message); continue; }
+      if (m.library){ libs.push(e); continue; }
+      const want = m.S*Math.max(m.L,1)*m.B*TYPES[m.dtype].BYTES_PER_ELEMENT+m.offset, c = [];
+      const keys = DATA_EXT.map(x => (e.dir+stem+x).toLowerCase()); if (m.dataFile) keys.unshift((e.dir+braces(m.dataFile).split(/[\\/]/).pop()).toLowerCase());
+      for (const k of new Set(keys)){ const d = by.get(k); if (d && d !== e) c.push({d, f:await d.file()}); }
+      const best = c.find(q => q.f.size === want) || c.find(q => q.f.size > want) || c[0];
+      if (!best){ errs.push(`${e.name}: its data file is missing`); continue; }
+      const s = stem.replace(/\.(img|dat|raw|bin|bil|bip|bsq|hyspex|cube|ref|rad)$/i,'');
+      await add(e, s, async () => openEnvi(text, await best.d.file(), e.name));
+    } else if (/\.tiff?$/.test(low)) await add(e, stem, async () => openTiff(await e.file()));
+    else if (low.endsWith('.mat')) await add(e, stem, async () => openMat(await e.file()));
+    else if (low.endsWith('.npy')) await add(e, stem, async () => openNpy(await e.file()));
+  }
+  if (!items.length) for (const e of entries) if (/\.(png|jpe?g|bmp)$/i.test(e.name)) await add(e, e.name.replace(/\.[^.]*$/,''), async () => openPicture(await e.file()));
+  if (!items.length){ const h = entries.some(e => /\.(h5|hdf5?|nc|cu3s?)$/i.test(e.name)); say('openMsg', errs[0] || (h ? 'These files are in a format this page cannot read. Export them to ENVI or TIFF first.' : 'No cube found. Choose the .hdr file together with its data file, or the folder that holds both.'), 'bad'); openStep(1); return; }
+  app.darks = items.filter(i => /dark/i.test(i.stem)); app.items = items.filter(i => !/dark/i.test(i.stem));
+  if (!app.items.length){ app.items = app.darks; app.darks = []; }
+  const refE = entries.filter(e => /\.(csv|txt|tsv)$/i.test(e.name) && /panel|target|spectralon|certificate/i.test(e.dir+e.name)).sort((a,b) => /csv$/i.test(b.name)-/csv$/i.test(a.name));
+  const g = new Map(); for (const i of app.items){ const m = i.meta, k = [m.S,m.B,m.wl ? Math.round(m.wl[0]) : '', m.wl ? Math.round(m.wl.at(-1)) : ''].join('|'); (g.get(k) || g.set(k, []).get(k)).push(i); }
+  app.groups = [...g.values()].sort((a,b) => b.length-a.length);
+  lru.length = 0; rawCache.clear(); qlCache.clear(); Object.assign(app, {patches:[], sel:-1, undo:[], pairs:[], align:null, results:null, refs:[], dirty:false}); $('type0')?.click(); $('scale').value = ''; $('kind').value = 'auto'; $('oSnr').checked = false; darkCache.clear(); matchJobs.clear(); Object.assign(app, {match:{}, matchBad:false, mergeSet:false, perTime:false, found:{}, snrs:null, view:'one', close:false}); tiles = [];
+  let a = app.groups[0], b = app.groups.slice(1).find(x => x.length === a.length || x.some(i => a.some(j => timeKey(i) === timeKey(j))));
+  if (b && (b[0].meta.wl?.[0] ?? 1e9) < (a[0].meta.wl?.[0] ?? 0)) [a,b] = [b,a];
+  for (const s of [0,1]){ $('camSel'+s).replaceChildren(...(s ? [el('option', {value:'', textContent:'None'})] : []), ...app.groups.map((x,i) => el('option', {value:i, textContent:`${label(x)}, ${x[0].meta.S} px wide, ${x[0].meta.B} bands, ${x.length} file${x.length > 1 ? 's' : ''}`}))); }
+  $('camSel0').value = app.groups.indexOf(a); $('camSel1').value = b ? app.groups.indexOf(b) : '';
+  say('openMsg', [...errs, ...warns].slice(0,3).join(' ')+(errs.length+warns.length > 3 ? ` And ${errs.length+warns.length-3} more problems.` : ''), 'warn');
+  if (refE.length || libs.length){ const fs = refE.length ? [await refE[0].file()] : await Promise.all(libs.flatMap(l => [l, ...entries.filter(x => x.dir === l.dir && x.name.toLowerCase() === l.name.toLowerCase().replace(/hdr$/,'sli'))]).map(x => x.file())); app.refs = (await readReference(fs)).out; }
+  await setCameras(); if (app.snrOnly){ app.snrOnly = false; markPanel(); }
+}
+const label = g => { const w = g[0].meta.wl; if (!w) return 'Cube'; return w[0] < 850 ? (w.at(-1) > 1300 ? 'VSWIR' : 'VNIR') : w.at(-1) > 1800 ? 'SWIR' : 'NIR'; };
+const MJ = /^(.+?)_Mjolnir_[VS]\d+_SN\d+_\d+us_(\d{4}-\d{2}-\d{2}T\d{6})/;
+const timeKey = i => { const m = MJ.exec(i.stem); return m ? m[1] : (i.stem.replace(/(^|[_\-. ])(vnir|swir|nir|vis|mwir|lwir|vswir|fenix|fx10e?|fx17e?|[vs]\d{3,4}|sn\d+|\d+us)(?=$|[_\-. ])/ig,'').replace(/^[_\-. ]+/,'') || i.stem); };
+const sortKey = i => (/(\d{4})[-_]?(\d{2})[-_]?(\d{2})[T_ -]?(\d{2})[-:]?(\d{2})[-:]?(\d{2})?/.exec(i.stem)||[]).slice(1).join('');
+async function setCameras(){
+  const G = [app.groups[+$('camSel0').value]]; const s1 = $('camSel1').value; if (s1 !== '' && +s1 !== +$('camSel0').value) G.push(app.groups[+s1]); else $('camSel1').value = '';
+  const names = G.map(label); if (names[0] === names[1]){ names[0] += '1'; names[1] += '2'; }
+  if (app.cams.length && app.patches.length && G.length !== app.cams.length) app.patches.forEach(p => { p.r = [p.r[0], null]; p.at = {}; });
+  app.cams = G.map((g,i) => ({name:names[i], group:g, meta:g[0].meta}));
+  const keyed = g => { const ks = g.map(timeKey), dup = new Set(ks).size < ks.length; return g.map((it,i) => ({it, key:dup ? it.dir+ks[i] : ks[i], sort:sortKey(it)})); };
+  const A = keyed(G[0]), B = G[1] ? keyed(G[1]) : [], useDate = A.every(x => x.sort) && new Set(A.map(x => x.sort)).size === A.length;
+  A.sort((a,b) => useDate ? a.sort.localeCompare(b.sort) : a.key.localeCompare(b.key, 'en', {numeric:true})); B.sort((a,b) => a.key.localeCompare(b.key, 'en', {numeric:true}));
+  const anyMatch = A.some(a => B.some(b => b.key === a.key));
+  app.times = A.map((a,i) => ({on:!/white_?ref/i.test(a.it.stem), file:a.it.stem, items:[a.it, G[1] ? (anyMatch ? B.find(b => b.key === a.key)?.it : B[i]?.it) || null : undefined].slice(0, G.length)}));
+  fileNames(A.map(a => a.key)); app.cur = 0; app.results = null; app.found = {}; app.pairs = []; app.align = null; app.match = {}; matchJobs.clear();
+  if (app.cams[0].meta.S) $('size').value = Math.max(3, Math.round(app.cams[0].meta.S/90)*10 || Math.round(app.cams[0].meta.S/9));
+  const mj = G.length === 2 && MJ.test(G[0][0].stem); $('tail').value = mj ? 14 : 0;
+  $('nextName').value = 'S1'; $('pattern').value = G.length > 1 ? '{time}_{camera}_{patch}' : '{time}_{patch}';
+  $('dataBox').hidden = false; $('welcome').hidden = true; $('bar').hidden = false; $('bAll').hidden = app.times.length < 2; setView('one');
+  $('wlBox').hidden = !app.cams.some(c => !c.meta.wl);
+  const d = $('dark'); qa('option[value=file]', d).forEach(o => o.remove()); if (app.darks.length) d.append(el('option', {value:'file', textContent:`Dark files in the folder (${app.darks.length})`}));
+  buildViews(); await showTime(0); for (const c of app.cams) c.auto = detect(c);
+  d.value = app.darks.length && app.cams.some((c,i) => kindOf(i) === 'dn') ? 'file' : 'none';
+  app.cams.forEach((c,i) => fit(views[i])); refresh(); if ($('openMsg').textContent.startsWith('Reading')) say('openMsg',''); matchNow();
+}
+function fileNames(keys){
+  keys = keys || app.times.map(t => timeKey(t.items[0])); let toks = keys.map(k => k.split(/[_/]+/).filter(Boolean));
+  if (keys.length > 1 && !app.times.some(t => MJ.test(t.file))){ const n = Math.min(...toks.map(t => t.length)); let p = 0, s = 0; while (p < n-1 && toks.every(t => t[p] === toks[0][p])) p++; while (s < n-1-p && toks.every(t => t.at(-1-s) === toks[0].at(-1-s))) s++; toks = toks.map(t => t.slice(p, t.length-s)); }
+  const used = []; app.times.forEach((t,i) => { t.name = uniq(safe(toks[i].join('_')), used); used.push(t.name); });
+}
+function detect(c){
+  const i = c.group[0], m = i.meta, p = c.p98 ?? 1, int = ![4,5].includes(m.dtype), n = i.stem+' '+i.path.split('/').pop();
+  const kind = m.scale || /(^|[_\-. ])(ref|refl|reflectance|rfl|reflectancecube)(?=$|[_\-. \d])/i.test(n) || /^REFLECTANCE_/i.test(n) ? 'ref' : /(^|[_\-. ])(rad|radiance|rdn)(?=$|[_\-. \d])/i.test(n) ? 'rad' : int ? 'dn' : p <= 2 ? 'ref' : 'rad';
+  return {kind, scale:m.scale || (p <= 3 ? 1 : p <= 150 ? 100 : 10000)};
+}
+const kindOf = ci => $('kind').value === 'auto' ? app.cams[ci]?.auto?.kind || 'ref' : $('kind').value;
+const scaleOf = ci => +$('scale').value || app.cams[ci]?.auto?.scale || 1;
+
+/* =====================================================================
+   6. Images
+   ===================================================================== */
+let views = []; const qlCache = new Map(), rawCache = new Map();
+function buildViews(){
+  views = []; $('views').replaceChildren(...app.cams.map((c,i) => {
+    const v = {ci:i, get ti(){ return app.cur; }, s:1, ox:0, oy:0, img:null, band:null, gain:1}, B = c.meta.B;
+    const sel = el('select', {'aria-label':'Image bands', onchange:() => { v.band = sel.value === 'rgb' ? null : +rng.value; rng.hidden = sel.value === 'rgb'; showTime(app.cur); }}, el('option', {value:'rgb', textContent:'Colour'}), el('option', {value:'one', textContent:'One band'}));
+    const rng = el('input', {type:'range', min:0, max:B-1, value:B>>1, hidden:true, 'aria-label':'Band', onchange:() => { v.band = +rng.value; showTime(app.cur); }});
+    const br = el('input', {type:'range', min:.4, max:3, step:.05, value:1, title:'Brightness', 'aria-label':'Brightness', oninput:() => { v.gain = +br.value; draw(); }});
+    v.f = el('span', {className:'f'}); v.cv = el('canvas', {tabIndex:0, 'aria-label':c.name+' image'}); v.hud = el('div', {className:'hud', hidden:true});
+    const dot = el('span', {className:'dot'}); dot.style.background = CAMC[i]; pointer(v); views.push(v);
+    return el('div', {className:'view'}, el('div', {className:'vh'}, dot, el('b', {textContent:c.name}), v.f, sel, rng, el('span', {textContent:'Brightness'}), br), el('div', {className:'cv'}, v.cv, v.hud));
+  }));
+}
+function rgbBands(m){
+  const near = w => m.wl.reduce((b,v,i) => Math.abs(v-w) < Math.abs(m.wl[b]-w) ? i : b, 0);
+  if (m.wl && m.wl[0] < 500 && m.wl.at(-1) > 620) return [near(640), near(550), near(460)];
+  if (m.B === 3) return [0,1,2]; if (m.def && m.def.length === 3 && m.def.every(b => b >= 1 && b <= m.B)) return m.def.map(b => b-1);
+  return [.75,.45,.12].map(f => Math.floor(f*(m.B-1)));
+}
+async function quicklook(item, bands){
+  const key = item.path+'|'+bands; if (qlCache.has(key)) return qlCache.get(key);
+  const c = await cubeOf(item), {S,L} = c; let st = Math.max(1, Math.ceil(Math.max(S,L)/1700));
+  if (c.inter === 'bip') while (c.rowBytes*L/st > 7e8) st++;
+  const W = Math.ceil(S/st), H = Math.ceil(L/st), pl = bands.map(() => new Float32Array(W*H));
+  if (!c.mem && c.inter !== 'bip'){
+    const jobs = []; for (let y = 0; y < H; y++) bands.forEach((b,k) => jobs.push([y,b,k]));
+    if (c.inter === 'bsq' && S*L*c.bps < 4e8) for (const [k,b] of bands.entries()){ const d = await c.get(b*L*S, S*L); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) pl[k][y*W+x] = d[y*st*S+x*st]; }
+    else for (let j = 0; j < jobs.length; j += 64) await Promise.all(jobs.slice(j, j+64).map(async ([y,b,k]) => { const d = await c.get(c.inter === 'bil' ? (y*st*c.B+b)*S : (b*L+y*st)*S, S); for (let x = 0; x < W; x++) pl[k][y*W+x] = d[x*st]; }));
+  } else {
+    const n = c.mem ? Math.max(64, st) : st; let last = -1, r;
+    for (let y = 0; y < H; y++){ const yy = y*st, a = Math.floor(yy/n)*n; if (a !== last){ r = await c.readRows(a, Math.min(n, L-a)); last = a; } bands.forEach((b,k) => { for (let x = 0; x < W; x++) pl[k][y*W+x] = r.d[r.o+(yy-a)*r.sy+x*st*r.sx+b*r.sb]; }); }
+  }
+  const flag = flagTest(c.ignore), im = new ImageData(W, H); let p98 = 0;
+  const lims = pl.map(p => { const s = [], q = Math.max(1, Math.floor(p.length/40000)); for (let i = 0; i < p.length; i += q) if (isFinite(p[i]) && !flag(p[i]) && p[i] !== c.ignore) s.push(p[i]); s.sort((a,b) => a-b); const hi = s[Math.floor(s.length*.98)] ?? 1; p98 = Math.max(p98, hi); return [s[Math.floor(s.length*.02)] ?? 0, hi]; });
+  /* Real colours (red, green, blue): one shared scale, so white stays white, even with a shiny object in the scene. */
+  const wl = item.meta.wl, real = wl && bands.length === 3 && wl[bands[0]] > 600 && wl[bands[0]] < 700 && wl[bands[2]] > 400 && wl[bands[2]] < 500, lo0 = Math.min(...lims.map(l => l[0])), hi0 = Math.min(...lims.map(l => l[1]));
+  pl.forEach((p,k) => { const [lo,hi] = real ? [lo0,hi0] : lims[k], g = 1/((hi-lo)||1); for (let i = 0; i < p.length; i++){ let v = (p[i]-lo)*g; v = v !== v ? 0 : v <= 0 ? 0 : v >= 1 ? 255 : 255*(real ? Math.pow(v, .7) : v); im.data[i*4+k] = v; if (bands.length === 1) im.data[i*4+1] = im.data[i*4+2] = im.data[i*4]; im.data[i*4+3] = 255; } });
+  const cv = new OffscreenCanvas(W, H); cv.getContext('2d').putImageData(im, 0, 0); const out = {cv, S, L, st, p98};
+  qlCache.set(key, out); if (qlCache.size > 90) qlCache.delete(qlCache.keys().next().value); return out;
+}
+let showId = 0;
+async function showTime(i){
+  app.cur = i; const id = ++showId, t = app.times[i]; renderTimes();
+  for (const v of views){
+    const it = t.items[v.ci], c = app.cams[v.ci]; v.f.textContent = it ? it.stem : 'No file for this time'; v.f.title = v.f.textContent;
+    if (!it){ v.img = null; continue; }
+    v.f.textContent = 'Loading image'; try { const q = await quicklook(it, v.band === null ? rgbBands(c.meta) : [v.band]); if (id !== showId) return; v.img = q; if (c.p98 === undefined) c.p98 = q.p98; v.f.textContent = it.stem+(v.band !== null && c.meta.wl ? `, ${c.meta.wl[v.band].toFixed(1)} nm` : v.band !== null ? `, band ${v.band+1}` : ''); } catch (e){ v.img = null; v.f.textContent = e.message; }
+  }
+  draw(); preview(); if (app.auto && app.cams.length > 1 && !app.playing && t.items[1] && !app.match[keyOf(i)]) ensureMatch(i).then(() => { if (app.cur === i && id === showId && !app.running && app.times[i] === t) refresh(); });
+}
+function fit(v){ if (!v.img) return; const r = v.cv.getBoundingClientRect(); v.s = Math.min(r.width/v.img.S, r.height/v.img.L)*.97; v.ox = (r.width-v.img.S*v.s)/2; v.oy = (r.height-v.img.L*v.s)/2; }
+let raf = 0; const draw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; (app.view === 'all' ? tiles : views).forEach(paint); }); };
+function paint(v){
+  const r = v.cv.getBoundingClientRect(), k = devicePixelRatio||1; if (v.cv.width !== Math.round(r.width*k) || v.cv.height !== Math.round(r.height*k)){ v.cv.width = Math.round(r.width*k); v.cv.height = Math.round(r.height*k); }
+  const x = v.cv.getContext('2d'); x.setTransform(k,0,0,k,0,0); x.clearRect(0,0,r.width,r.height); if (!v.img) return;
+  x.imageSmoothingEnabled = v.s*v.img.st < 2; x.filter = v.gain === 1 ? 'none' : `brightness(${v.gain})`; x.drawImage(v.img.cv, v.ox, v.oy, v.img.cv.width*v.img.st*v.s, v.img.cv.height*v.img.st*v.s); x.filter = 'none';
+  x.font = '700 12px ui-rounded,"SF Pro Rounded",Nunito,"Segoe UI",sans-serif';
+  const box = (q, col, on, name, dash) => { const a = v.ox+q.x*v.s, b = v.oy+q.y*v.s, w = q.w*v.s, h = q.h*v.s; x.setLineDash(dash ? [6,4] : []); x.lineWidth = on ? 5 : 4; x.strokeStyle = '#0b1518cc'; x.strokeRect(a,b,w,h); x.lineWidth = on ? 3 : 2; x.strokeStyle = on ? '#fff' : col; x.strokeRect(a,b,w,h); x.setLineDash([]); const tw = name ? x.measureText(name).width+10 : 0; if (name && (on || w >= tw-4)){ x.fillStyle = on ? '#fff' : col; x.fillRect(a-1, b-18, tw, 17); x.fillStyle = on ? '#16232b' : '#fff'; x.fillText(name, a+4, b-5); } };
+  const order = [...app.patches.keys()].sort((a,b) => (a === app.sel)-(b === app.sel));
+  order.forEach(i => { const p = app.patches[i], q = rects(p, v.ti)[v.ci]; if (!q) return; if (i === app.sel && !v.tile && v.mask && v.mask.key === maskKey(v.ci)){ x.imageSmoothingEnabled = false; x.drawImage(v.mask.cv, v.ox+q.x*v.s, v.oy+q.y*v.s, q.w*v.s, q.h*v.s); } box(q, p.type === 'panel' ? '#8d76f0' : v.ci ? '#e0601f' : '#257de0', i === app.sel, p.name); });
+  if (app.auto && !v.ci && app.cams.length > 1 && AL(v.ti) && app.match){ const A = AL(v.ti).inv, D = dims(1); x.beginPath(); [[0,0],[D.S,0],[D.S,D.L],[0,D.L]].forEach(([a,b],i) => { const X = v.ox+(A[0]*a+A[1]*b+A[2])*v.s, Y = v.oy+(A[3]*a+A[4]*b+A[5])*v.s; i ? x.lineTo(X,Y) : x.moveTo(X,Y); }); x.closePath(); x.setLineDash([7,6]); x.lineWidth = 1.5; x.strokeStyle = '#f9a06f'; x.stroke(); x.setLineDash([]); }
+  if (v.rect) box(v.rect, '#fff', true, '', true);
+  const cross = (pt, t) => { const a = v.ox+pt[0]*v.s, b = v.oy+pt[1]*v.s; x.lineWidth = 2; x.strokeStyle = '#ffe14d'; x.beginPath(); x.arc(a,b,8,0,7); x.moveTo(a-13,b); x.lineTo(a+13,b); x.moveTo(a,b-13); x.lineTo(a,b+13); x.stroke(); x.fillStyle = '#ffe14d'; x.fillText(t, a+12, b-9); };
+  if (app.aligning){ app.pairs.forEach((p,i) => cross(p[v.ci], i+1)); if (app.half && app.half.ci === v.ci) cross(app.half.pt, app.pairs.length+1); }
+}
+const maskKey = ci => { const p = app.patches[app.sel], q = p && rects(p)[ci]; return q ? [app.cur,ci,q.x,q.y,q.w,q.h].join() : ''; };
+new ResizeObserver(() => { if (app.view === 'all') frameTiles(); draw(); drawPlot(); }).observe($('work'));
+
+/* =====================================================================
+   7. Patches
+   ===================================================================== */
+let space = false;
+function pointer(v){
+  let g = null; const cv = v.cv, at = e => { const r = cv.getBoundingClientRect(), mx = e.clientX-r.left, my = e.clientY-r.top; return [(mx-v.ox)/v.s, (my-v.oy)/v.s, mx, my]; };
+  cv.oncontextmenu = e => e.preventDefault();
+  cv.addEventListener('wheel', e => { if (!v.img || (v.tile && !e.ctrlKey && !e.metaKey)) return; e.preventDefault(); const [x,y,mx,my] = at(e); v.s = clamp(v.s*Math.exp(-e.deltaY*.0016), .02, 60); v.ox = mx-x*v.s; v.oy = my-y*v.s; draw(); }, {passive:false});
+  cv.addEventListener('pointerdown', e => {
+    if (!v.img || app.running || app.busy) return; if (v.tile) app.cur = v.ti; cv.setPointerCapture(e.pointerId); cv.focus({preventScroll:true}); const [x,y,mx,my] = at(e);
+    g = {x, y, mx, my, ox:v.ox, oy:v.oy, mode:'click'}; if (e.button || space){ g.mode = 'pan'; return; } if (app.aligning) return;
+    let hit = -1; app.patches.forEach((p,i) => { const q = rects(p)[v.ci]; if (q && x >= q.x && x < q.x+q.w && y >= q.y && y < q.y+q.h && (hit < 0 || i === app.sel)) hit = i; });
+    if (hit >= 0){ g.mode = 'move'; g.p = app.patches[hit]; g.r0 = rects(g.p).map(q => q && {...q}); g.snap = snapshot(); if (app.sel !== hit){ app.sel = hit; refresh(); } }
+    else if (app.shape === 'rect' && !(v.tile && app.patches[app.sel])) g.mode = 'rect';
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!v.img) return; const [x,y,mx,my] = at(e); v.hud.hidden = false; v.hud.textContent = `x ${Math.floor(x)}  y ${Math.floor(y)}`; if (!g) return;
+    const far = Math.hypot(mx-g.mx, my-g.my) > 4; if (g.mode === 'click' && far && !app.aligning) g.mode = 'pan';
+    if (g.mode === 'pan'){ v.ox = g.ox+mx-g.mx; v.oy = g.oy+my-g.my; }
+    if (g.mode === 'rect') v.rect = inside({x:Math.floor(Math.min(x,g.x)), y:Math.floor(Math.min(y,g.y)), w:Math.max(1,Math.round(Math.abs(x-g.x))), h:Math.max(1,Math.round(Math.abs(y-g.y)))}, v.ci);
+    if (g.mode === 'move' && (far || g.did)){ g.did = true; shift(g.p, g.r0, v.ci, x-g.x, y-g.y, e.altKey); }
+    draw();
+  });
+  const up = e => {
+    if (!g) return; const [x,y] = at(e), q = g; g = null;
+    if (app.aligning && q.mode === 'click') alignClick(v.ci, [q.x,q.y]);
+    else if (q.mode === 'click' && x >= 0 && y >= 0 && x < v.img.S && y < v.img.L){ if (v.tile && app.patches[app.sel]) return moveTo(app.patches[app.sel], v.ci, q.x, q.y); const n = Math.max(1, Math.round(+$('size').value)||1), k = v.ci ? scaleAB() : 1, s = Math.max(1, Math.round(n*k)); place({x:Math.round(x-s/2), y:Math.round(y-s/2), w:s, h:s}, v.ci); }
+    else if (q.mode === 'rect'){ const r = v.rect; v.rect = null; if (r && r.w > 1 && r.h > 1) place(r, v.ci); }
+    else if (q.mode === 'move' && q.did){ pushUndo(q.snap); refresh(); } draw();
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', () => { g = null; v.rect = null; draw(); }); cv.addEventListener('pointerleave', () => { v.hud.hidden = true; });
+}
+const dims = ci => app.cams[ci].meta;
+/* Positions. p.r is the shared place, one box per camera. With app.perTime on, p.at[file] holds the place in that time. */
+const keyOf = ti => app.times[ti].items[0].path;
+const stored = (p, ti = app.cur) => (app.perTime && p.at && p.at[keyOf(ti)]) || p.r;
+/* With automatic matching, the box in camera 2 always follows the box in camera 1. */
+const rects = (p, ti = app.cur) => { const r = stored(p, ti); if (!app.auto || app.cams.length < 2 || !r[0]) return r; const m = app.match[keyOf(ti)] || Object.values(app.match)[0]; return m ? [r[0], follow(r[0], m, ti)?.box || null] : r; };
+function own(p, ti = app.cur){ if (!app.perTime) return p.r; p.at = p.at || {}; const k = keyOf(ti); return p.at[k] = p.at[k] || p.r.map(r => r && {...r}); }
+const allSets = p => [p.r, ...Object.values(p.at || {})];
+function moveTo(p, ci, x, y){
+  pushUndo(); const R0 = rects(p), b = R0[ci] || p.r[ci], o = 1-ci; if (!b){ own(p)[ci] = inside({x, y, w:+$('size').value || 20, h:+$('size').value || 20}, ci); refresh(); return; }
+  const r0 = R0[ci] ? R0.map(r => r && {...r}) : p.r.map(r => r && {...r}); shift(p, r0, ci, Math.round(x-b.w/2)-b.x, Math.round(y-b.h/2)-b.y, false); if (AL() && app.cams.length > 1 && !r0[o] && own(p)[ci]) own(p)[o] = mapRect(own(p)[ci], ci);
+  delete app.found[p.name+'|'+keyOf(app.cur)]; refresh();
+}
+function inside(r, ci){ const it = app.times[app.cur]?.items[ci], m = app.perTime && it ? it.meta : dims(ci), w = clamp(Math.round(r.w),1,m.S), h = clamp(Math.round(r.h),1,m.L); return {x:clamp(Math.round(r.x),0,m.S-w), y:clamp(Math.round(r.y),0,m.L-h), w, h}; }
+const scaleAB = () => AL() ? AL().scale : app.cams[1] ? dims(1).S/dims(0).S : 1;
+function mapPt(x, y, from){ const M = from ? AL().inv : AL().M; return [M[0]*x+M[1]*y+M[2], M[3]*x+M[4]*y+M[5]]; }
+function mapRect(r, from){ const [cx,cy] = mapPt(r.x+r.w/2, r.y+r.h/2, from), k = from ? 1/AL().scale : AL().scale, w = Math.max(1,Math.round(r.w*k)), h = Math.max(1,Math.round(r.h*k)); return inside({x:cx-w/2, y:cy-h/2, w, h}, from ? 0 : 1); }
+function place(r, ci){
+  r = inside(r, ci); const cur = app.patches[app.sel]; pushUndo();
+  if (cur && app.cams.length > 1 && !AL() && !rects(cur)[ci]){ for (const q of allSets(cur)) if (!q[ci]) q[ci] = {...r}; maybeAlign(); refresh(); return; }
+  const typed = $('nextName').value.trim(), name = uniq(safe(typed || (app.type === 'panel' ? 'Panel1' : 'S1')), app.patches.map(p => p.name));
+  const p = {name, type:app.type, r:app.cams.map(() => null), ref:0}; p.r[ci] = r; if (AL() && app.cams.length > 1) p.r[1-ci] = mapRect(r, ci);
+  app.patches.push(p); app.sel = app.patches.length-1; nextName(name); if (app.type === 'panel') $('oSnr').checked = true; refresh();
+}
+function nextName(last){ const m = /^(.*?)(\d+)$/.exec(last); let n = m ? +m[2]+1 : 2; const base = m ? m[1] : last+'_'; while (app.patches.some(p => p.name === base+n)) n++; $('nextName').value = base+n; }
+function shift(p, r0, ci, dx, dy, alone){
+  const Q = own(p); Q[ci] = inside({...r0[ci], x:r0[ci].x+dx, y:r0[ci].y+dy}, ci); const o = 1-ci;
+  if ((!alone || app.auto) && AL() && r0[o]){ const a = mapPt(0,0,ci), b = mapPt(Q[ci].x-r0[ci].x, Q[ci].y-r0[ci].y, ci); Q[o] = inside({...r0[o], x:r0[o].x+b[0]-a[0], y:r0[o].y+b[1]-a[1]}, o); }
+}
+function resize(p, w, h){ for (const Q of allSets(p)) resizeSet(Q, w, h); }
+function resizeSet(Q, w, h){ const r = Q[0], k = scaleAB(); if (r) Q[0] = inside({x:r.x+(r.w-w)/2, y:r.y+(r.h-h)/2, w, h}, 0); const q = Q[1]; if (q){ const a = Math.max(1,Math.round(w*k)), b = Math.max(1,Math.round(h*k)); Q[1] = inside({x:q.x+(q.w-a)/2, y:q.y+(q.h-b)/2, w:a, h:b}, 1); } }
+const snapshot = () => JSON.stringify({p:app.patches, pairs:app.pairs, sel:app.sel, per:app.perTime});
+function pushUndo(s = snapshot()){ app.undo.push(s); if (app.undo.length > 60) app.undo.shift(); app.results = null; app.snrs = null; app.dirty = true; }
+function undo(){ const s = app.undo.pop(); if (!s) return; const o = JSON.parse(s); app.patches = o.p; app.pairs = o.pairs; app.sel = o.sel; app.perTime = o.per; app.results = null; app.snrs = null; fitAlign(); refresh(); }
+function remove(i){ pushUndo(); app.patches.splice(i,1); app.sel = Math.min(app.sel, app.patches.length-1); refresh(); }
+
+/* camera alignment: least-squares affine from clicked points, or from patches that already have both boxes */
+function affine(prs){
+  const A = [[0,0,0],[0,0,0],[0,0,0]], u = [0,0,0], w = [0,0,0]; for (const [[x,y],[a,b]] of prs){ const z = [x/1000,y/1000,1]; for (let i = 0; i < 3; i++){ u[i] += z[i]*a; w[i] += z[i]*b; for (let j = 0; j < 3; j++) A[i][j] += z[i]*z[j]; } }
+  const p = solve(A,u), q = solve(A,w); if (!p || !q) return null; const M = [p[0]/1000,p[1]/1000,p[2],q[0]/1000,q[1]/1000,q[2]], D = M[0]*M[4]-M[1]*M[3]; if (Math.abs(D) < 1e-4) return null;
+  const rms = Math.sqrt(prs.reduce((s,[[x,y],[a,b]]) => s+(M[0]*x+M[1]*y+M[2]-a)**2+(M[3]*x+M[4]*y+M[5]-b)**2, 0)/prs.length);
+  return {M, inv:[M[4]/D,-M[1]/D,(M[1]*M[5]-M[4]*M[2])/D,-M[3]/D,M[0]/D,(M[3]*M[2]-M[0]*M[5])/D], scale:Math.sqrt(Math.abs(D)), rms, n:prs.length};
+}
+const boxPairs = () => app.patches.filter(p => p.r[0] && p.r[1]).map(p => p.r.map(r => [r.x+r.w/2, r.y+r.h/2]));
+function fitAlign(){ app.align = null; if (app.cams.length < 2) return; const c = app.pairs.length >= 3 ? affine(app.pairs) : null; if (c){ app.align = {...c, how:'points'}; return; } const b = boxPairs(); if (b.length >= 3){ const a = affine(b); if (a && a.rms < 15) app.align = {...a, how:'patches'}; } }
+const maybeAlign = () => { if (!app.align) fitAlign(); };
+function alignClick(ci, pt){
+  if (app.half && app.half.ci !== ci){ pushUndo(); const h = app.half; app.pairs.push(ci ? [h.pt, pt] : [pt, h.pt]); app.half = null; fitAlign(); if (app.align && app.auto && app.pairs.length >= 3) matchNow(true); if (app.align) for (const p of app.patches) for (const q of allSets(p)) for (const k of [0,1]) if (q[k] && !q[1-k]) q[1-k] = mapRect(q[k], k); refresh(); }
+  else app.half = {ci, pt}; alignText(); draw();
+}
+function alignText(){
+  if (app.cams.length < 2) return; const a = AL(), [n0,n1] = app.cams.map(c => c.name); qa('#segAuto button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'auto') === app.auto)); $('bRematch').hidden = !app.auto || app.matching; $('bAlign').hidden = app.auto && !app.matchBad && !app.aligning && !a?.weak;
+  $('bAlign').textContent = app.aligning ? 'Finish' : 'Show me 3 spots by hand'; $('bAlign').classList.toggle('main', app.aligning);
+  $('alignInfo').textContent = app.aligning ? (app.half ? `Now click the same spot in ${app.cams[1-app.half.ci].name}.` : `Click a clear spot in either image. ${app.pairs.length} of at least 3 done.`)+(app.align?.how === 'points' ? ` Error ${app.align.rms.toFixed(1)} px.` : '') : app.auto ? (app.matching ? `Finding the same details in ${n0} and ${n1}. You can start drawing.` : !a ? `I could not match ${n0} and ${n1}. Click 3 or more equal spots in both pictures.` : (a.weak || a.how !== 'details') && app.align?.how === 'points' ? `Using the ${app.align.n} spots you clicked, error ${app.align.rms.toFixed(1)} ${n1} px. Draw only on ${n0}; ${n1} follows.` : a.weak || a.how !== 'details' ? 'This time could not be matched by itself, so it uses the match I have. Check the boxes.' : `Matched on ${a.n} details, error ${a.rms.toFixed(1)} ${n1} px. Draw only on ${n0}; ${n1} follows. The dashed line is what ${n1} can see.`) : a ? `Boxes are placed by hand. Aligned from ${a.n} ${a.how}, error ${a.rms.toFixed(1)} px.` : `Click in each picture to place both boxes.`;
+}
+
+/* =====================================================================
+   8. Lists and panels
+   ===================================================================== */
+const openStep = n => { qa('.step').forEach(s => s.classList.toggle('open', +s.dataset.s === n)); app.step = n; guide(); };
+function renderTimes(){
+  $('timeList').replaceChildren(...app.times.map((t,i) => el('div', {className:'li'+(i === app.cur ? ' on' : ''), onclick:e => { if (!/INPUT|SELECT/.test(e.target.tagName) && i !== app.cur) showTime(i); }},
+    el('input', {type:'checkbox', checked:t.on, title:'Use this time', 'aria-label':'Use '+t.name, onchange:e => { t.on = e.target.checked; refresh(false); }}),
+    el('input', {type:'text', value:t.name, title:t.file, 'aria-label':'Name of '+t.file, onchange:e => { t.name = uniq(safe(e.target.value), app.times.filter(o => o !== t).map(o => o.name)); refresh(false); }}),
+    app.cams.length > 1 ? el('select', {title:`${app.cams[1].name} file for this time`, 'aria-label':`${app.cams[1].name} file`, onchange:e => { t.items[1] = app.cams[1].group[+e.target.value] || null; app.results = null; showTime(app.cur); }}, el('option', {value:'', textContent:`No ${app.cams[1].name}`}), ...app.cams[1].group.map((g,k) => el('option', {value:k, textContent:g.stem, selected:g === t.items[1]}))) : '')));
+  $('times').replaceChildren(el('span', {textContent:app.times.length > 1 ? 'Time' : 'Cube'}), ...app.times.map((t,i) => el('button', {textContent:t.name, className:i === app.cur ? 'on' : '', onclick:() => showTime(i)})));
+}
+function renderPatches(){
+  const L = $('patchList'); L.hidden = !app.patches.length;
+  L.replaceChildren(...app.patches.map((p,i) => { const r = p.r[0] || p.r[1] || allSets(p).flat().find(Boolean); const row = el('div', {className:'li'+(i === app.sel ? ' on' : ''), onclick:e => { if (app.sel !== i){ app.sel = i; const keep = e.target.tagName === 'INPUT'; refresh(); if (keep) qa('#patchList input')[i]?.focus(); } }},
+    el('span', {className:'dot'+(p.type === 'panel' ? ' p' : ''), title:p.type}), el('input', {type:'text', value:p.name, 'aria-label':'Patch name', onchange:e => { const n = uniq(safe(e.target.value), app.patches.filter(o => o !== p).map(o => o.name)); if (n !== p.name){ pushUndo(); p.name = n; } refresh(); }}),
+    el('span', {className:'meta', textContent:`${r.w} × ${r.h}`+(app.cams.length > 1 && !(rects(p)[0] && rects(p)[1]) ? `, not in ${app.cams[rects(p)[0] ? 1 : 0].name}` : ''), title:rects(p).map((q,k) => q ? `${app.cams[k].name}: x ${q.x}, y ${q.y}, ${q.w} × ${q.h}` : '').join('\n')}),
+    el('button', {className:'x', textContent:'×', title:'Remove', 'aria-label':'Remove '+p.name, onclick:e => { e.stopPropagation(); remove(i); }})); return row; }));
+  L.querySelector('.on')?.scrollIntoView({block:'nearest'});
+  const s = app.patches[app.sel], r = s && (rects(s)[0] || rects(s)[1] || s.r[0] || s.r[1]); if (s) qa('#selType button').forEach(b => b.classList.toggle('on', b.dataset.v === s.type)); $('selName').textContent = s ? s.name : ''; $('selBox').hidden = !s; if (r){ $('selW').value = r.w; $('selH').value = r.h; }
+}
+function refresh(prev = true){
+  if (!app.cams.length) return; const on = app.times.filter(t => t.on), sam = app.patches.filter(p => p.type === 'sample'), pan = app.patches.filter(p => p.type === 'panel'), snrOn = $('oSnr').checked;
+  renderTimes(); renderPatches(); alignText(); $('alignBox').hidden = app.cams.length < 2; $('bUndo').disabled = !app.undo.length; $('bClear').disabled = !app.patches.length; $('bSaveSetup').disabled = !app.patches.length;
+  $('sum1').textContent = `${on.length} time${on.length === 1 ? '' : 's'}, ${app.cams.map(c => c.name).join(' + ')}`; $('sum2').textContent = app.patches.length ? `${sam.length} sample${sam.length === 1 ? '' : 's'}${pan.length ? `, ${pan.length} panel${pan.length > 1 ? 's' : ''}` : ''}` : '';
+  $('oSnr').disabled = !pan.length; if (!pan.length) $('oSnr').checked = false; qa('.step').forEach(x => x.querySelector('.sum').title = '');
+  const cl = [['oSat','saturated'],['oOut','glare'],['oSkip','bands'],['oSpec','spectrum'],['oSpat','image'],['oPca','PCA']].filter(x => $(x[0]).checked).map(x => x[1]); $('sum3').textContent = cl.join(', ') || 'off'; $('sum4').textContent = pan.length ? `${pan.length} panel${pan.length === 1 ? '' : 's'}` : 'optional';
+  qa('.step').forEach(s => s.classList.toggle('done', [0, on.length, app.patches.length, cl.length, pan.length, app.results && app.results.saved][+s.dataset.s] > 0));
+  const kinds = app.cams.map((c,i) => kindOf(i)), words = {ref:'reflectance', rad:'radiance', dn:'raw counts'};
+  $('kind').options[0].textContent = `Detect (${[...new Set(app.cams.map(c => words[c.auto?.kind] || 'reflectance'))].join(', ')})`; $('scaleRow').hidden = !kinds.includes('ref'); $('scale').placeholder = scaleOf(0);
+  $('oMax').placeholder = 'auto'; $('maxNote').textContent = 'Auto: '+app.cams.map((c,i) => `${c.name} ${limitText(i)}`).join('; ')+'. Type a number, or off.';
+  $('drawHint').textContent = app.shape === 'square' ? 'Click the image to place a square. Drag a patch to move it, scroll to zoom.' : 'Drag on the image to draw a rectangle. Hold Space to move the image.'; $('sizeWrap').hidden = app.shape !== 'square';
+  $('sgP').hidden = $('oSpecM').value !== 'sg';
+  $('snrNeed').hidden = !!pan.length; $('snrNeed').textContent = 'First press “Mark a panel”, then click an even, clean part of the panel in the image.'; $('bSnr').disabled = !pan.length; $('bSnrAll').hidden = !pan.length || on.length < 2; $('snrOpts').hidden = !pan.length; $('bMark').classList.toggle('main', !pan.length); drawSnr(); const k = kinds[0], dk = $('dark').value;
+  $('darkBox').hidden = !kinds.includes('dn'); $('darkN').hidden = dk !== 'num'; $('snrKind').className = 'msg'+(k === 'dn' && dk === 'none' ? ' warn' : '');
+  $('snrKind').textContent = k === 'dn' ? (dk === 'none' ? 'These are raw counts. If the dark signal is still in them, the SNR will read too high. Set it below.' : 'Raw counts with the dark signal removed: a good input for SNR.') : k === 'rad' ? 'Radiance: the best input for SNR.' : 'This is a reflectance cube. The SNR is valid, but radiance is better if you have it: converting to reflectance adds the noise of the white reference.';
+  $('snrMNote').textContent = {diff:'Ignores slow lamp drift and shading. Needs at least 2 lines; use 50 or more.', col:'Same detector element, many lines. Lamp drift counts as noise.', roi:'Dirt and shading count as noise, so this gives the lowest SNR.', ssdc:'For panels that are not perfectly even. Not for smoothed or resampled bands.'}[$('snrM').value];
+  $('refList').hidden = !app.refs.length; $('refList').replaceChildren(...app.refs.map((r,i) => el('div', {className:'li'}, el('span', {className:'grow', textContent:r.name}), el('span', {className:'meta', textContent:`${Math.round(r.wl[0])}–${Math.round(r.wl.at(-1))} nm, ${(100*medianOf(r.r)).toFixed(0)} %`}), el('button', {className:'x', textContent:'×', 'aria-label':'Remove '+r.name, onclick:() => { app.refs.splice(i,1); pan.forEach(p => { p.ref = 0; }); refresh(); }}))), ...(app.refs.length > 1 ? pan.map(p => el('div', {className:'li'}, el('span', {className:'dot p'}), el('span', {className:'grow', textContent:p.name+' uses'}), el('select', {'aria-label':'Certificate for '+p.name, onchange:e => { p.ref = +e.target.value; refresh(); }}, ...app.refs.map((r,i) => el('option', {value:i, textContent:r.name, selected:p.ref === i}))))) : []));
+  const two = app.cams.length > 1; $('tailRow').hidden = !two; if (two) $('tailTxt').textContent = `Before joining, drop the last`, $('tailRow').lastElementChild.textContent = `${app.cams[0].name} bands`;
+  $('mergeBox').hidden = !two; if (two){ const [a,b] = app.cams.map(c => c.name), k = AL()?.scale; $('mergeTxt').textContent = `Merge ${a} and ${b} pixel by pixel`; $('mergeSize').options[0].textContent = `${b} pixel size (recommended)`; $('mergeSize').options[1].textContent = `${a} pixel size`; $('mergeNote').textContent = !$('sMerge').checked ? `Off: each camera is averaged by itself over the same place, then joined in one row. Cubes stay separate.` : $('mergeSize').value === 'cam2' ? `${k ? `About ${(1/k).toFixed(1)} × ${(1/k).toFixed(1)} ${a} pixels are averaged into each ${b} pixel. ` : ''}A pixel that is bad in one camera is removed from both. Tables and cleaned cubes use these pixels.` : `Each ${b} pixel is repeated to fill the smaller ${a} pixels. It adds no ${b} detail, so do not count these as independent pixels.`; }
+  $('cubeRow').hidden = !($('sOrig').checked || $('sClean').checked); $('fillWrap').hidden = !$('sClean').checked;
+  $('patEx').textContent = nameOf(on[0] || app.times[0], sam[0] || app.patches[0] || {name:'S1'}, 0);
+  const take = $('sPanels').checked ? app.patches : sam, nC = ($('sOrig').checked+$('sClean').checked), size = on.length*nC*app.cams.reduce((s,c,i) => s+take.reduce((a,p) => a+(p.r[i] ? p.r[i].w*p.r[i].h*c.meta.B*4 : 0), 0), 0);
+  $('estimate').textContent = nC && take.length ? `Cubes will need about ${bytesT(size)}.` : ''; $('sum5').textContent = app.results?.saved ? 'saved' : '';
+  syncAll(); guide(); draw(); if (prev) preview();
+}
+function limit(ci){ const raw = $('oMax').value.trim().toLowerCase(), k = kindOf(ci), m = dims(ci); if (raw === 'off') return [Infinity,false]; if (raw && isFinite(+raw)) return [+raw, k === 'dn']; return k === 'ref' ? [scaleOf(ci), false] : k === 'dn' ? [m.ceiling || TYPE_MAX[m.dtype] || Infinity, true] : [Infinity, false]; }
+function limitText(ci){ const k = kindOf(ci), m = dims(ci), f = m.ignore !== null && m.ignore !== undefined && !isNaN(m.ignore) ? `flag ${m.ignore}` : 'no flag in header'; return (k === 'ref' ? `above ${scaleOf(ci)}` : k === 'dn' ? `at ${m.ceiling || TYPE_MAX[m.dtype] || '?'}` : 'no upper limit')+`, ${f}`; }
+function skips(){ return $('oSkip').checked ? $('oSkipR').value.split(/[,;]/).map(s => s.trim().split(/\s*(?:-|–|to)\s*/).map(Number)).filter(a => a.length && a.every(isFinite) && a[0] > 0).map(a => [a[0], a[1] ?? a[0]]) : []; }
+function cleanOpts(cube, ci, panel){
+  const bands = usedBands(cube, skips()); if (!bands.length) throw Error('Every band is skipped. Change the wavelengths in step 3.');
+  if (panel){ const dn = kindOf(ci) === 'dn', l = dn ? limit(ci)[0] : Infinity; return {bands, sat:true, max:l, incl:dn, neg:false, mode:'pixel'}; }
+  const [max,incl] = limit(ci), on = id => $(id).checked; return {bands, sat:on('oSat'), max, incl, neg:on('oNeg'), mode:$('oMode').value, outK:on('oOut') ? +$('oOutK').value || 3.5 : 0, spat:on('oSpat'), pcaK:on('oPca') ? Math.max(1, +$('oPcaK').value || 10) : 0, spec:on('oSpec') ? {m:$('oSpecM').value, win:Math.max(3, +$('oSpecW').value || 9), order:clamp(+$('oSpecP').value || 2, 1, 5)} : null};
+}
+const nameOf = (t,p,ci,cam=true) => safe($('pattern').value.replaceAll('{time}', t.name).replaceAll('{patch}', p.name).replaceAll('{camera}', cam ? app.cams[ci].name : '').replaceAll('{file}', t.items[ci]?.stem || t.file).replace(/_{2,}/g,'_').replace(/^[_\- ]+|[_\- ]+$/g,''));
+const darkCache = new Map();
+async function darkFor(item, ci){
+  if (kindOf(ci) !== 'dn') return () => 0; const k = $('dark').value; if (k === 'num'){ const v = +$('darkN').value || 0; return () => v; } if (k !== 'file') return () => 0;
+  const m = item.meta, fit = app.darks.filter(d => d.meta.S === m.S && d.meta.B === m.B), f = fit.find(d => d.stem.includes(item.stem)) || fit.find(d => d.dir === item.dir) || fit[0]; if (!f) throw Error(`No dark file matches ${item.stem}`);
+  if (!darkCache.has(f.path)){ const c = await cubeOf(f), n = Math.min(c.L, 200), s = new Float64Array(c.S*c.B), st = Math.max(1, Math.floor(6e7/c.rowBytes)); for (let y = 0; y < n; y += st){ const q = Math.min(st, n-y), r = await c.readRows(y, q); for (let i = 0; i < q; i++) for (let x = 0; x < c.S; x++) for (let b = 0; b < c.B; b++) s[x*c.B+b] += r.d[r.o+i*r.sy+x*r.sx+b*r.sb]/n; } darkCache.set(f.path, {s, B:c.B}); }
+  const d = darkCache.get(f.path); return (x,b) => d.s[x*d.B+b];
+}
+function snrRow(res, cube, ci, p){                // adds certificate and target columns
+  const ref = app.refs[p.ref] || app.refs[0], B = cube.B, k = kindOf(ci), T = +$('snrT').value/100, n = () => new Float64Array(B).fill(NaN); res.rho = n(); res.ne = n(); res.meas = n(); res.err = n(); res.target = n();
+  for (let b = 0; b < B; b++){ if (k === 'ref') res.meas[b] = res.mean[b]/scaleOf(ci); if (!ref || !cube.wl) continue; const r = res.rho[b] = interp(ref, cube.wl[b]); res.ne[b] = r/res.snr[b]; if (k === 'ref') res.err[b] = res.meas[b]-r; if (T > 0) res.target[b] = res.snr[b]*Math.sqrt(T/r); } return res;
+}
+
+/* =====================================================================
+   9. Live preview and graph
+   ===================================================================== */
+let pvTimer = 0, pvId = 0, pv = null;
+const preview = () => { clearTimeout(pvTimer); pvTimer = setTimeout(runPreview, 160); };
+async function rawPatch(item, r){
+  const key = [item.path,r.x,r.y,r.w,r.h].join(); if (rawCache.has(key)) return rawCache.get(key); const c = await cubeOf(item); let raw; for await (const g of readRects(c, [r])) raw = g;
+  rawCache.set(key, raw); let sum = 0; for (const v of rawCache.values()) sum += v.d.byteLength; while (sum > 4e8 && rawCache.size > 1){ const k = rawCache.keys().next().value; sum -= rawCache.get(k).d.byteLength; rawCache.delete(k); } return raw;
+}
+async function runPreview(){
+  const id = ++pvId, p = app.patches[app.sel], t = app.times[app.cur]; if (app.running || app.view === 'all' || app.playing) return; if (!p){ pv = null; drawPlot(); return; }
+  const out = {p, t, cams:[]};
+  try { for (const ci of app.cams.keys()){
+    const r = rects(p)[ci], it = t.items[ci]; if (!r || !it) continue; const cube = await cubeOf(it); if (r.x+r.w > cube.S || r.y+r.h > cube.L) throw Error(`${p.name} is outside the ${app.cams[ci].name} image at ${t.name}`);
+    const raw = await rawPatch(it, r); if (id !== pvId) return; const o = cleanOpts(cube, ci, p.type === 'panel'), c = clean(raw, cube, o), st = stats(c, o.bands, {}), flag = flagTest(cube.ignore);
+    const b4 = new Float64Array(cube.B).fill(NaN); for (const b of o.bands){ let s = 0, n = 0; for (let i = 0; i < c.n; i++){ const v = raw.d[i*cube.B+b]; if (isFinite(v) && !flag(v)){ s += v; n++; } } if (n) b4[b] = s/n; }
+    const cv = new OffscreenCanvas(r.w, r.h), im = new ImageData(r.w, r.h); c.bad.forEach((v,i) => { if (v) im.data.set(v === 3 ? [255,196,0,200] : v === 2 ? [255,120,60,170] : [235,30,40,210], i*4); }); cv.getContext('2d').putImageData(im, 0, 0); views[ci].mask = {cv, key:maskKey(ci)};
+    const e = {ci, cube, c, st, b4, bands:o.bands}; if (p.type === 'panel'){ const dk = await darkFor(it, ci); e.snr = snrRow(snr(c, o.bands, $('snrM').value, dk, r.x), cube, ci, p); } out.cams.push(e); await pause(); if (id !== pvId) return;
+  } } catch (e){ out.error = e.message; }
+  if (!out.cams.length && !out.error) out.error = `${p.name} is not marked in ${t.name}.`;
+  pv = out; draw(); drawPlot();
+}
+function wlRGB(w){ const l = (a,b) => clamp((w-a)/(b-a),0,1); let r = 0, g = 0, b = 0; if (w < 440){ r = .5*(1-l(380,440)); b = 1; } else if (w < 490){ g = l(440,490); b = 1; } else if (w < 510){ g = 1; b = 1-l(490,510); } else if (w < 580){ r = l(510,580); g = 1; } else if (w < 645){ r = 1; g = 1-l(580,645); } else r = 1; const f = w < 420 ? .35+.65*l(380,420) : w > 680 ? 1-.75*l(680,780) : 1; return `rgb(${[r,g,b].map(v => Math.round(235*v*f))})`; }
+const NS = 'http://www.w3.org/2000/svg', sv = (t,a,...k) => { const e = document.createElementNS(NS,t); for (const x in a) e.setAttribute(x, a[x]); e.append(...k); return e; };
+const ramp = f => { const a = [139,184,236], b = [9,48,99]; return `rgb(${a.map((v,i) => Math.round(v+(b[i]-v)*f))})`; };
+function ticks(a, b, n){ const s = (b-a)/n||1, p = 10**Math.floor(Math.log10(s)), st = [1,2,2.5,5,10].find(m => m*p >= s)*p, o = []; for (let v = Math.ceil(a/st)*st; v <= b+st*1e-6; v += st) o.push(+v.toPrecision(10)); return o; }
+function drawPlot(){
+  if ($('plot').hidden) return; const C = $('chart'), msg = (...t) => { C.replaceChildren(el('div', {className:'empty'}, el('div', {}, ...t))); $('legend').replaceChildren(); }; qa('#segPlot button').forEach(b => b.classList.toggle('on', b.dataset.v === app.plot));
+  $('plotInfo').textContent = ''; if (!pv) return msg(app.patches.length ? 'Select a patch to see its spectrum.' : 'Place a patch on the image to see its spectrum.'); if (pv.error) return msg(pv.error);
+  const series = [], X = (cube,b) => cube.wl ? cube.wl[b] : b+1, pts = (cube,bands,a) => { const o = []; let last = -9; for (const b of bands){ if (b !== last+1 && o.length) o.push(null); o.push(isFinite(a[b]) ? [X(cube,b), a[b]] : null); last = b; } return o; }; let yt = '', scaleTo = null;
+  if (app.plot === 'spec'){
+    for (const e of pv.cams){ const n = app.cams[e.ci].name, col = pv.p.type === 'panel' && pv.cams.length === 1 ? PANELC : CAMC[e.ci]; if (e.c.removed || e.c.partial || $('oSpec').checked || $('oPca').checked || $('oSpat').checked) series.push({name:`${n} before cleaning`, color:'#93a3a8', pts:pts(e.cube, e.bands, e.b4), thin:true}); series.push({name:`${n} mean`, color:col, pts:pts(e.cube, e.bands, e.st.mean), main:true}); }
+    $('plotInfo').textContent = `${pv.p.name}, ${pv.t.name}: `+pv.cams.map(e => `${app.cams[e.ci].name} keeps ${(e.c.n-e.c.removed).toLocaleString('en')} of ${e.c.n.toLocaleString('en')} pixels (${(100*(e.c.n-e.c.removed)/e.c.n).toFixed(1)} %)`+(e.c.partial ? `, ${e.c.partial} partly` : '')).join('; '); scaleTo = series.filter(s => s.main);
+  } else if (app.plot === 'snr'){
+    if (pv.p.type !== 'panel') return msg('SNR is measured on a panel. ', el('button', {textContent:'Mark a panel', onclick:markPanel}));
+    for (const e of pv.cams) series.push({name:`${app.cams[e.ci].name} SNR`, color:CAMC[e.ci], pts:pts(e.cube, e.bands, e.snr.snr)}); $('plotInfo').textContent = `${pv.p.name}, ${pv.t.name}: `+pv.cams.map(e => `${app.cams[e.ci].name} median SNR ${fmt(medianOf([...e.snr.snr].filter(isFinite)))}`).join('; ');
+  } else {
+    const ts = app.times.map((t,i) => [t,i]).filter(x => x[0].on), pi = app.patches.indexOf(pv.p), R = app.results; if (!R || !ts.every(([t,i]) => app.cams.some((c,k) => R.map.has([i,pi,k].join())))) return msg('This compares the selected patch across all times. ', el('button', {textContent:`Read ${pv.p.name} in ${ts.length} time${ts.length === 1 ? '' : 's'}`, onclick:() => readThrough(pi)}));
+    ts.forEach(([t,i],k) => { const all = []; app.cams.forEach((c,ci) => { const r = R.map.get([i,pi,ci].join()); if (r){ if (all.length) all.push(null); all.push(...pts(r.cube, r.bands, r.mean)); } }); series.push({name:t.name, color:ramp(ts.length > 1 ? k/(ts.length-1) : 1), pts:all}); }); $('plotInfo').textContent = `Mean of ${pv.p.name}, light to dark in time order`;
+  }
+  const good = s => s.pts.filter(Boolean), all = series.flatMap(good); if (!all.length) return msg('No pixels are left in this patch. Ease the limits in step 3 or move the patch.');
+  const leg = series.length > 4 ? [series[0], series.at(-1)] : series; $('legend').replaceChildren(...leg.map(s => { const i = el('i'); i.style.background = s.color; return el('span', {}, i, s.name); }));
+  const W = C.clientWidth, H = C.clientHeight, L = 62, Rr = 18, T = 10, Bm = 42; if (W < 120 || H < 80) return; const yy = (scaleTo && scaleTo.some(s => good(s).length) ? scaleTo.flatMap(good) : all).map(p => p[1]);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const p of all){ x0 = Math.min(x0,p[0]); x1 = Math.max(x1,p[0]); } for (const v of yy){ y0 = Math.min(y0,v); y1 = Math.max(y1,v); } if (x0 === x1){ x0--; x1++; } if (app.plot === 'snr') y0 = 0; const pad = (y1-y0 || Math.abs(y1) || 1)*.07; if (app.plot !== 'snr') y0 -= pad; y1 += pad;
+  const px = v => L+(v-x0)/(x1-x0)*(W-L-Rr), py = v => T+(y1-v)/(y1-y0)*(H-T-Bm), nm = !!(pv.cams[0] && pv.cams[0].cube.wl), S = sv('svg', {viewBox:`0 0 ${W} ${H}`, role:'img', 'aria-label':$('plotInfo').textContent});
+  S.append(sv('defs', {}, sv('clipPath', {id:'clip'}, sv('rect', {x:L, y:T, width:W-L-Rr, height:H-T-Bm})))); for (const v of ticks(y0,y1,4)) S.append(sv('line', {x1:L, x2:W-Rr, y1:py(v), y2:py(v), stroke:'#e3eaeb'}), sv('text', {x:L-8, y:py(v)+4, 'text-anchor':'end'}, Math.abs(v) >= 1000 ? v.toLocaleString('en') : String(v)));
+  if (nm){ const g = sv('linearGradient', {id:'rib', x1:0, x2:1}); for (let i = 0; i <= 80; i++){ const w = x0+(x1-x0)*i/80; g.append(sv('stop', {offset:i/80, 'stop-color':w > 780 || w < 380 ? '#c3ced1' : wlRGB(w)})); } S.querySelector('defs').append(g); }
+  S.append(sv('rect', {x:L, y:H-Bm, width:W-L-Rr, height:5, fill:nm ? 'url(#rib)' : '#c3ced1'})); for (const v of ticks(x0,x1,Math.max(3,Math.floor(W/130)))) S.append(sv('text', {x:px(v), y:H-Bm+20, 'text-anchor':'middle'}, String(v)));
+  S.append(sv('text', {x:(L+W-Rr)/2, y:H-5, 'text-anchor':'middle'}, nm ? 'Wavelength (nm)' : 'Band number')); const k0 = kindOf(0), yl = app.plot === 'snr' ? 'SNR' : k0 === 'ref' ? 'Reflectance' : k0 === 'rad' ? 'Radiance' : 'Counts'; S.append(sv('text', {transform:`translate(13 ${T+(H-T-Bm)/2}) rotate(-90)`, 'text-anchor':'middle'}, yl));
+  for (const s of series){ let d = '', pen = false; for (const p of s.pts){ if (!p){ pen = false; continue; } d += (pen ? 'L' : 'M')+px(p[0]).toFixed(1)+' '+py(clamp(p[1], y0-(y1-y0)*9, y1+(y1-y0)*9)).toFixed(1); pen = true; } S.append(sv('path', {d, fill:'none', stroke:s.color, 'stroke-width':s.thin ? 1.5 : 2, 'stroke-linejoin':'round', 'clip-path':'url(#clip)'})); }
+  const hair = sv('line', {y1:T, y2:H-Bm, stroke:'#566770', visibility:'hidden'}), tip = el('div', {id:'tip', hidden:true}); S.append(hair); C.replaceChildren(S, tip);
+  C.onpointerleave = () => { hair.setAttribute('visibility','hidden'); tip.hidden = true; };
+  C.onpointermove = e => { const r = C.getBoundingClientRect(), mx = e.clientX-r.left, v = x0+(mx-L)/(W-L-Rr)*(x1-x0); if (mx < L-6 || mx > W-Rr+6) return C.onpointerleave(); let best = all[0]; for (const p of all) if (Math.abs(p[0]-v) < Math.abs(best[0]-v)) best = p; const X0 = px(best[0]); hair.setAttribute('x1', X0); hair.setAttribute('x2', X0); hair.setAttribute('visibility','visible');
+    tip.replaceChildren(el('div', {textContent:nm ? `${best[0].toFixed(1)} nm` : `Band ${best[0]}`}), ...series.map(s => [s, s.pts.find(p => p && Math.abs(p[0]-best[0]) < 1e-6)]).filter(q => q[1]).slice(0,16).map(([s,p]) => { const i = el('i'); i.style.background = s.color; return el('div', {}, i, el('b', {textContent:fmt(p[1])}), ' '+s.name); })); tip.hidden = false; tip.style.left = clamp(X0+12, 0, W-tip.offsetWidth-4)+'px'; if (X0+12+tip.offsetWidth > W) tip.style.left = X0-12-tip.offsetWidth+'px'; tip.style.top = Math.max(0, Math.min(T+6, H-tip.offsetHeight))+'px'; };
+}
+async function readThrough(pi){
+  const p = app.patches[pi], map = new Map(); $('chart').replaceChildren(el('div', {className:'empty', textContent:'Reading'})); const want = snapshot();
+  try { for (const [i,t] of app.times.entries()) if (t.on) for (const ci of app.cams.keys()){ if (!ci) await ensureMatch(i); const r = rects(p,i)[ci]; if (!r || !t.items[ci]) continue; const cube = await cubeOf(t.items[ci]), o = cleanOpts(cube, ci, p.type === 'panel'), raw = await rawPatch(t.items[ci], r); map.set([i,pi,ci].join(), {...stats(clean(raw, cube, o), o.bands, {}), cube, bands:o.bands}); await pause(); } } catch (e){ $('chart').replaceChildren(el('div', {className:'empty', textContent:e.message})); return; }
+  if (snapshot() !== want) return; app.results = {map}; drawPlot();
+}
+
+/* =====================================================================
+   10. Saving
+   ===================================================================== */
+function setupJson(){
+  const keys = app.cams.map(c => c.name.toLowerCase()), val = e => e.type === 'checkbox' ? e.checked : e.value;
+  return {tool:'HSI Patch Studio', format_version:2, saved:new Date().toISOString(), coordinate_convention:'integer pixels, origin top-left, x = sample (column), y = line (row), rect covers x..x+w-1 / y..y+h-1', cameras:keys,
+    image_size:Object.fromEntries(app.cams.map((c,i) => [keys[i], {width:c.meta.S, height:c.meta.L}])), alignment:{points:app.pairs.map(p => ({[keys[0]]:p[0], [keys[1]]:p[1]})), matrix:app.align?.M || null, rms_px:app.align?.rms ?? null},
+    times:app.times.map(t => ({file:t.file, name:t.name, use:t.on})), certificates:app.refs.map(r => r.name), settings:Object.fromEntries(qa('#cleanBody input[id],#cleanBody select[id],[data-s="4"] .body input[id],[data-s="4"] .body select[id],[data-s="5"] .body input[id],[data-s="5"] .body select[id]').concat([$('kind'),$('scale')]).map(e => [e.id, val(e)])),
+    patches:app.patches.map(p => ({name:p.name, type:p.type, certificate:p.ref, mode:'rect', ...Object.fromEntries(p.r.map((r,i) => [keys[i], r])), ...(p.at && Object.keys(p.at).length ? {positions:Object.fromEntries(Object.entries(p.at).map(([f,q]) => [f, Object.fromEntries(q.map((r,i) => [keys[i], r]))]))} : {})})), own_place_per_time:app.perTime, cameras_matched_automatically:app.auto};
+}
+async function loadSetup(file){
+  try {
+    const j = JSON.parse(await file.text()); if (!Array.isArray(j.patches)) throw Error('This file has no patches in it.'); if (!app.cams.length) throw Error('Open your cubes first, then load the patches.');
+    let keys = j.cameras || (j.patches.some(p => p.vnir) && j.patches.some(p => p.swir) ? ['vnir','swir'] : [j.patches.some(p => p.vnir) ? 'vnir' : 'swir']); const byName = app.cams.map(c => keys.includes(c.name.toLowerCase()) ? c.name.toLowerCase() : null); keys = byName.some(Boolean) ? byName : app.cams.map((c,i) => keys[i]);
+    const ok = r => r && ['x','y','w','h'].every(k => Number.isFinite(r[k])) ? {x:r.x, y:r.y, w:r.w, h:r.h} : null; pushUndo(); let out = 0;
+    const names = []; app.patches = j.patches.map(p => { const n = uniq(safe(String(p.name)), names); names.push(n); return {name:n, type:p.type === 'panel' ? 'panel' : 'sample', ref:p.certificate || 0, r:keys.map((k,i) => { const r = k && ok(p[k]); if (r && (r.x < 0 || r.y < 0 || r.x+r.w > dims(i).S || r.y+r.h > dims(i).L)){ out++; return inside(r, i); } return r || null; }), src:p.positions}; }).filter(p => p.r.some(Boolean) || p.src);
+    const tail = f => f.split('/').pop().replace(/\.[^.]*$/,''); app.perTime = !!j.own_place_per_time && app.times.length > 1; if (j.cameras_matched_automatically === false) app.auto = false; if (j.settings && 'sMerge' in j.settings) app.mergeSet = true;
+    for (const p of app.patches){ p.at = {}; for (const [f,q] of Object.entries(p.src || {})){ const ti = app.times.findIndex((t,i) => keyOf(i) === f), hits = app.times.map((t,i) => i).filter(i => tail(keyOf(i)) === tail(f)), i = ti >= 0 ? ti : hits.length === 1 ? hits[0] : -1; if (i >= 0) p.at[keyOf(i)] = keys.map(k => k && ok(q[k])); } delete p.src; }
+    if (app.cams.length > 1) app.pairs = (j.alignment?.points || []).map(p => [p[keys[0]] || p.vnir, p[keys[1]] || p.swir]).filter(p => p[0] && p[1]); if (j.times) for (const t of app.times){ const s = j.times.find(x => x.file === t.file); if (s){ t.name = safe(s.name); t.on = !!s.use; } }
+    if (j.settings) for (const [k,v] of Object.entries(j.settings)){ const e = $(k); if (!e || k === 'dark') continue; if (e.type === 'checkbox') e.checked = !!v; else if (/^(INPUT|SELECT)$/.test(e.tagName)) e.value = v; }
+    const w = app.patches.find(p => p.type === 'sample')?.r[0]; if (w && w.w === w.h) $('size').value = w.w; app.sel = app.patches.length ? 0 : -1; { const l = app.patches.filter(p => p.type === app.type).at(-1); if (l) nextName(l.name); } app.dirty = false; fitAlign(); refresh(); openStep(2); say('openMsg', out ? `${out} patch boxes were outside the image and were moved inside. Check that these patches belong to this data.` : '', 'warn'); if (out) openStep(1);
+  } catch (e){ say('openMsg', e instanceof SyntaxError ? 'This is not a patches file.' : e.message, 'bad'); openStep(1); }
+}
+const csv = v => /[",\n]/.test(v) ? `"${String(v).replaceAll('"','""')}"` : v, num = v => Number.isFinite(v) ? +v.toPrecision(7) : '';
+let outDir = null;
+async function makeSink(folder){
+  if ($('dest').value === 'zip' || !isFSA){ const z = new Zip(folder, download); return {where:`${folder}.zip in your downloads`, write:(p,d) => z.write(folder+'/'+p, d), close:async () => z.close()}; }
+  outDir = await window.showDirectoryPicker({id:'hsi-out', mode:'readwrite'}); const root = await outDir.getDirectoryHandle(folder, {create:true}), dirs = new Map();
+  const dir = async p => { if (!p) return root; if (!dirs.has(p)){ const c = p.split('/'), n = c.pop(); dirs.set(p, await (await dir(c.join('/'))).getDirectoryHandle(n, {create:true})); } return dirs.get(p); };
+  return {where:`${outDir.name}/${folder}`, close:async () => {}, write:async (p,d) => { const c = p.split('/'), n = c.pop(), w = await (await (await dir(c.join('/'))).getFileHandle(n, {create:true})).createWritable(); for (const x of Array.isArray(d) ? d : [d]) await w.write(x); await w.close(); }};
+}
+function logLine(t, c=''){ const d = el('div', {className:c, textContent:t}); $('log').hidden = false; $('log').append(d); $('log').scrollTop = 1e6; }
+async function run(){
+  const on = id => $(id).checked, want = {mean:on('sMean'), med:on('sMed'), std:on('sStd')}, orig = on('sOrig'), cln = on('sClean'), doSnr = on('oSnr'), merge = on('sMerge') && app.cams.length > 1, size = $('mergeSize').value, times = app.times.map((t,i) => [t,i]).filter(x => x[0].on), pans = app.patches.filter(p => p.type === 'panel'), take = app.patches.filter(p => p.type === 'sample' || on('sPanels')), table = want.mean || want.med || want.std;
+  const stopIf = (c,t) => { if (c) throw Error(t); }; say('runMsg','');
+  try {
+    stopIf(!app.cams.length, 'Open your cubes first.'); stopIf(!times.length, 'Tick at least one time point in step 1.'); stopIf(!app.patches.length, 'Draw at least one patch in step 2.'); stopIf(!(table || orig || cln || doSnr), 'Tick at least one thing to save.'); stopIf(merge && !app.auto && !app.align, 'To merge the cameras they must be matched. In step 2 choose "Find it for me".'); stopIf(merge && app.auto && app.matchBad && !app.align, 'The cameras could not be matched. In step 2 click 3 equal spots in both pictures, or turn off merging.'); stopIf(doSnr && !pans.length, 'SNR is on, but no patch is marked as Panel. Draw one in step 2, or turn SNR off in step 4.'); stopIf(!doSnr && !take.length, 'Only panels are drawn. Tick "SNR of the panels", or tick "Include panels".');
+    const doTake = (table || orig || cln) && take.length, names = new Set(); if (doTake) for (const [t] of times) for (const p of take){ const n = nameOf(t,p,0,false).toLowerCase(); stopIf(names.has(n), `Two results would be called "${n}". Put both {time} and {patch} in the name.`); names.add(n); }
+    for (const [ci,c] of app.cams.entries()) usedBands(c.meta, skips()).length || stopIf(true, `Every ${c.name} band is skipped. Change the wavelengths in step 3.`);
+  } catch (e){ say('runMsg', e.message, 'bad'); return; }
+  const d = new Date(), z = n => String(n).padStart(2,'0'), folder = `patch_results_${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; let sink;
+  try { sink = await makeSink(folder); } catch (e){ if (e.name !== 'AbortError') say('runMsg', `The folder could not be opened: ${e.message}`, 'bad'); return; }
+  app.running = true; app.stop = false; $('bRun').disabled = true; $('bStop').hidden = false; $('prog').hidden = false; $('prog').value = 0; $('prog').scrollIntoView({block:'nearest'}); $('log').replaceChildren(); document.body.inert = false; $('cleanBody').inert = true; $('patchList').inert = true; $('dataBox').inert = true;
+  const map = new Map(), snrs = [], report = [], setup = setupJson(); let done = 0, problems = 0, cubes = 0, mergedWl = null; const jobs = times.length*app.cams.length, tick = async () => { if (app.stop) throw Error('stopped'); await pause(); };
+  try {
+    for (const [t,ti] of times){
+      const kept = []; let mt = null; if (app.cams.length > 1 && app.auto){ await tick(); mt = await ensureMatch(ti); if (t.items[1] && mt?.weak && app.align?.how === 'points') logLine(`${t.name}: cameras placed with your clicked spots`); else if (t.items[1] && (!mt || mt.weak)){ logLine(`${t.name}: the cameras could not be matched by themselves here. Check this one.`, 'e'); problems++; } }
+      for (const [ci,cam] of app.cams.entries()){
+        await tick(); const it = t.items[ci]; $('prog').value = done++/jobs; if (!it){ logLine(`${t.name}: no ${cam.name} file`, 'e'); problems++; continue; }
+        try {
+          const cube = await cubeOf(it), list = app.patches.map((p,pi) => ({p,pi,r:rects(p,ti)[ci]})).filter(q => q.r && (q.p.type === 'panel' ? doSnr || take.includes(q.p) : take.includes(q.p))), ok = list.filter(q => !merge || orig || (doSnr && q.p.type === 'panel')).filter(q => q.r.x+q.r.w <= cube.S && q.r.y+q.r.h <= cube.L); for (const q of list) if (q.r.x+q.r.w > cube.S || q.r.y+q.r.h > cube.L){ logLine(`${t.name}: ${q.p.name} is outside the ${cam.name} image`, 'e'); problems++; }
+          if (cam.meta.wl && cube.wl && cam.meta.wl.some((w,i) => Math.abs(w-cube.wl[i]) > .5)){ logLine(`${t.name}: ${cam.name} wavelengths differ from the first file`, 'e'); problems++; }
+          const dark = doSnr && ok.some(q => q.p.type === 'panel') ? await darkFor(it, ci) : null; let a = 0, b = 0, seen = 0;
+          for await (const raw of readRects(cube, ok.map(q => q.r), tick)){
+            const {p,pi,r} = ok[raw.i], panel = p.type === 'panel'; $('prog').value = (done-1+ ++seen/ok.length)/jobs;
+            if (panel && doSnr){ const o = cleanOpts(cube, ci, true), c = clean(raw, cube, o); snrs.push({t, p, ci, cube, bands:o.bands, n:c.n-c.removed, ...snrRow(snr(c, o.bands, $('snrM').value, dark, r.x), cube, ci, p)}); }
+            if (!take.includes(p)) continue;
+            const o = cleanOpts(cube, ci, panel), name = nameOf(t,p,ci), base = {w:r.w, h:r.h, x:r.x, y:r.y, wl:cube.wl, fwhm:cube.fwhm, scale:cube.scale}, every = Array.from({length:cube.B}, (_,i) => i), npy = $('cubeFmt').value === 'npy';
+            const put = async (kind, d, bands, dtype, ignore, fill, desc) => { const path = `cubes_${kind}/${app.cams.length > 1 ? cam.name+'/' : ''}${name}`; if (npy) await sink.write(path+'.npy', npyBytes(d, r.w, r.h, cube.B, bands, dtype, fill)); else { await sink.write(path+'.img', toBil(d, r.w, r.h, cube.B, bands, dtype, fill)); await sink.write(path+'.hdr', enviHeader({...base, bands, dtype, ignore, desc})); } cubes++; };
+            if (orig) await put('original', raw.d, every, [14,15].includes(cube.dtype) ? 5 : cube.dtype, cube.ignore, undefined, `patch ${p.name} from ${it.stem}; x=${r.x} y=${r.y}`);
+            if (merge || (!table && !cln)) continue;
+            const c = clean(raw, cube, o); a += c.n-c.removed; b += c.n; if (c.removed === c.n){ logLine(`${t.name}: ${p.name} has no ${cam.name} pixels left`, 'e'); problems++; }
+            if (cln){ const f = $('fill').value; await put('cleaned', c.d, o.bands, cube.dtype === 5 ? 5 : 4, f, +f, `patch ${p.name} from ${it.stem}, cleaned; x=${r.x} y=${r.y}; ${c.removed} of ${c.n} pixels removed`); }
+            if (table) map.set([ti,pi,ci].join(), {...stats(c, o.bands, want), removed:c.removed, total:c.n, cube, bands:o.bands});
+          }
+          if (npyNeeds(ci) && (orig || (cln && !merge))) await sink.write(`wavelengths_${cam.name}.csv`, 'band,wavelength_nm\n'+cube.wl.map((w,i) => `${i+1},${w}`).join('\n')+'\n');
+          if (b) kept.push(`${cam.name} ${(100*a/b).toFixed(1)} %`);
+        } catch (e){ if (e.message === 'stopped' || /quota|space|permission|state/i.test(e.name+e.message)) throw e; logLine(`${t.name}, ${cam.name}: ${e.message}`, 'e'); problems++; }
+      }
+      if (merge && (table || cln) && take.length && t.items[0] && t.items[1]){
+        const al = mt || AL(ti), [c0,c1] = [await cubeOf(t.items[0]), await cubeOf(t.items[1])], o0p = [cleanOpts(c0,0,true), cleanOpts(c1,1,true)], o0s = [cleanOpts(c0,0,false), cleanOpts(c1,1,false)], cut = Math.max(0, +$('tail').value || 0), k0 = o0s[0].bands.filter(b => b < c0.B-cut), k1 = o0s[1].bands, jobsM = []; let a = 0, n = 0;
+        if (!k0.length) throw Error('Every band of camera 1 is dropped before joining.');
+        for (const p of take){ const r = rects(p,ti)[0], f = r && al && follow(r, al, ti); if (!f){ if (stored(p,ti).some(Boolean)){ logLine(`${t.name}: ${p.name} is outside what ${app.cams[1].name} can see, so it cannot be merged`, 'e'); problems++; } continue; } const [ra,rb] = mergeRegions(r, f, size, c0, c1); jobsM.push({p, pi:app.patches.indexOf(p), f, ra, rb}); report.push([csv(t.name), csv(p.name), num(f.d[0]), num(f.d[1]), num(f.score), al.rms ? num(al.rms) : '', al.n || 0].join(',')); }
+        jobsM.sort((x,y) => x.ra.y-y.ra.y);
+        for (let i = 0; i < jobsM.length;){
+          let e = i, sum = 0; const need = q => (q.ra.w*q.ra.h*c0.B+q.rb.w*q.rb.h*c1.B)*4; while (e < jobsM.length && (e === i || sum+need(jobsM[e]) < 3.5e8)) sum += need(jobsM[e++]); const grp = jobsM.slice(i, e); i = e; const A = [], Bq = [];
+          for await (const g of readRects(c0, grp.map(q => q.ra), tick)) A[g.i] = g; for await (const g of readRects(c1, grp.map(q => q.rb), tick)) Bq[g.i] = g;
+          for (const [j,q] of grp.entries()){
+            const O = q.p.type === 'panel' ? o0p : o0s, m = mergePatch(clean(A[j], c0, O[0]), q.ra, k0, clean(Bq[j], c1, O[1]), q.rb, k1, q.f.al, size, O[0].mode !== 'value'); A[j] = Bq[j] = null; a += m.n-m.removed; n += m.n; if (m.removed === m.n){ logLine(`${t.name}: ${q.p.name} has no pixels left that are good in both cameras`, 'e'); problems++; }
+            if (cln){ const fl = $('fill').value, wl = c0.wl && c1.wl ? [...k0.map(b => c0.wl[b]), ...k1.map(b => c1.wl[b])] : null, fw = c0.fwhm && c1.fwhm ? [...k0.map(b => c0.fwhm[b]), ...k1.map(b => c1.fwhm[b])] : null, every = Array.from({length:m.B}, (_,x) => x), path = 'cubes_merged/'+nameOf(t,q.p,0,false), G = size === 'cam2' ? q.rb : q.ra;
+              if ($('cubeFmt').value === 'npy'){ await sink.write(path+'.npy', npyBytes(m.d, m.w, m.h, m.B, every, 4, +fl)); if (wl) mergedWl = wl; } else { await sink.write(path+'.img', toBil(m.d, m.w, m.h, m.B, every, 4, +fl)); await sink.write(path+'.hdr', enviHeader({desc:`patch ${q.p.name}, ${t.name}, ${app.cams[0].name} and ${app.cams[1].name} merged on the ${app.cams[size === 'cam2' ? 1 : 0].name} pixel grid; ${m.removed} of ${m.n} pixels removed; bands 1-${k0.length} are ${app.cams[0].name}`, w:m.w, h:m.h, x:G.x, y:G.y, bands:every, dtype:4, ignore:fl, wl, fwhm:fw, scale:c0.scale === c1.scale ? c0.scale : null})); } cubes++; }
+            if (table){ const all = Array.from({length:m.B}, (_,x) => x), st = stats(m, all, want); for (const [ci,cb,off,cu] of [[0,k0,0,c0],[1,k1,k0.length,c1]]){ const part = {n:st.n, removed:m.removed, total:m.n, cube:cu, bands:cb}; for (const k of ['mean','med','std']) if (st[k]){ part[k] = new Float64Array(cu.B).fill(NaN); cb.forEach((b,x) => { part[k][b] = st[k][off+x]; }); } map.set([ti,q.pi,ci].join(), part); } }
+            await tick();
+          }
+        } if (n) kept.push(`${(100*a/n).toFixed(1)} % (good in both cameras)`);
+      }
+      logLine(kept.length ? `${t.name}: kept ${kept.join(', ')} of the pixels` : `${t.name}: done`);
+    }
+    const tail = app.cams.length > 1 ? Math.max(0, +$('tail').value || 0) : 0, cb = app.cams.map((c,ci) => { const b = usedBands(c.meta, skips()); return ci === 0 && tail ? b.filter(x => x < c.meta.B-tail) : b; }), colName = (c,ci,b) => c.meta.wl ? c.meta.wl[b].toFixed(4) : `${app.cams.length > 1 ? c.name+'_' : ''}band_${b+1}`;
+    if (table && take.length) for (const [k,file] of [['mean','spectra_mean'],['med','spectra_median'],['std','spectra_std']]) if (want[k]){
+      const rows = [['name','time','patch', ...app.cams.map(c => `n_px_${c.name}`), ...app.cams.flatMap((c,ci) => cb[ci].map(b => colName(c,ci,b)))].join(',')];
+      for (const [t,ti] of times) for (const p of take){ const R = app.cams.map((c,ci) => map.get([ti,app.patches.indexOf(p),ci].join())); if (R.every(r => !r)) continue; rows.push([csv(nameOf(t,p,0,false)), csv(t.name), csv(p.name), ...R.map(r => r ? r.n : ''), ...R.flatMap((r,ci) => cb[ci].map(b => r ? num(r[k][b]) : ''))].join(',')); } await sink.write(file+'.csv', rows.join('\n')+'\n');
+    }
+    if (doSnr){
+      for (const s of snrs) logLine(`${s.t.name}, ${s.p.name}, ${app.cams[s.ci].name}: median SNR ${fmt(medOf(s.snr))}`); await sink.write('panel_snr.csv', snrCsv(snrs));
+    }
+    if (mergedWl) await sink.write('wavelengths_merged.csv', 'band,wavelength_nm\n'+mergedWl.map((w,i) => `${i+1},${w}`).join('\n')+'\n');
+    if (report.length) await sink.write('camera_match.csv', ['time','patch',`shift_x_${app.cams[1].name}_px`,`shift_y_${app.cams[1].name}_px`,'match_score','scene_error_px','scene_details'].join(',')+'\n'+report.join('\n')+'\n');
+    await sink.write('patch_positions.csv', [['time','patch','type','camera','x','y','width','height'].join(','), ...times.flatMap(([t,ti]) => app.patches.flatMap(p => app.cams.flatMap((c,ci) => { const r = rects(p,ti)[ci]; return r ? [[csv(t.name), csv(p.name), p.type, c.name, r.x, r.y, r.w, r.h].join(',')] : []; })))].join('\n')+'\n');
+    await sink.write('patches.json', JSON.stringify(setup, null, 1)); await sink.close(); app.results = {map, saved:true}; $('prog').value = 1; app.dirty = false;
+    logLine(`Saved to ${sink.where}`+(cubes ? `, with ${cubes} cubes` : '')+(problems ? `. ${problems} problem${problems > 1 ? 's' : ''} listed above.` : '.'), 'g');
+  } catch (e){ logLine(e.message === 'stopped' ? 'Stopped. The results are not complete.' : `Not finished: ${e.message}`, 'e'); }
+  app.running = false; say2(/^Saved/.test($('log').lastChild?.textContent || '')); $('bRun').disabled = false; $('bStop').hidden = true; for (const i of ['cleanBody','patchList','dataBox']) $(i).inert = false; refresh(); $('log').scrollIntoView({block:'nearest'});
+}
+const npyNeeds = ci => $('cubeFmt').value === 'npy' && !!app.cams[ci].meta.wl;
+
+/* =====================================================================
+   11. Demo data: two cameras, three days, one 50 % panel, known noise
+   ===================================================================== */
+function demoFiles(){
+  let seed = 7; const u = () => (seed = seed*16807 % 2147483647)/2147483647, gs = () => Math.sqrt(-2*Math.log(u()))*Math.cos(6.2831853*u()), out = [];
+  const R = (w,k,day) => { const bump = (c,s,a) => a*Math.exp(-(((w-c)/s)**2)); return k === 0 ? .5 : k === 1 ? .28+.08*(w-400)/2100-bump(1940,60,.12-.03*day)-bump(1440,50,.07-.015*day) : k === 2 ? .12+.05*Math.sin(w/330)+.02*day : .4-bump(680,40,.22)-bump(1200,90,.05*day)-bump(1940,60,.1); };
+  for (const day of [0,1,2]) for (const [cam,S,L,B,a,b] of [['VNIR',180,260,60,410,960],['SWIR',90,130,50,980,2490]]){
+    const k = 180/S, wl = Array.from({length:B}, (_,i) => a+(b-a)*i/(B-1)), d = new Float32Array(S*L*B), T = Float32Array.from({length:4*B}, (_,i) => R(wl[i%B], Math.floor(i/B), day));
+    for (let y = 0; y < L; y++) for (let x = 0; x < S; x++){ const X = x*k-(day === 2 && y*k > 60 ? 8 : 0), Y = day === 2 && y*k > 60 ? Math.max(61, y*k-20) : y*k, m = Y < 60 ? 0 : X > 14 && X < 84 && Y > 78 && Y < 148 ? 1 : X > 98 && X < 168 && Y > 78 && Y < 148 ? 2 : X > 14 && X < 84 && Y > 168 && Y < 238 ? 3 : X > 98 && X < 168 && Y > 168 && Y < 238 ? 1 : -1, glint = m > 0 && u() < .02; for (let q = 0; q < B; q++){ const v = m < 0 ? .05 : T[m*B+q]*(m ? 1+.12*Math.sin(X*.31+m*2)*Math.cos(Y*.23+m) : 1); d[(y*B+q)*S+x] = glint && q > B*.3 && q < B*.6 ? 1000 : v*(1+.01*gs()); } }
+    const n = `demo_day${day+1}_${cam}_ref`; out.push(new File([d], n+'.img'), new File([enviHeader({desc:'demo', w:S, h:L, bands:wl.map((_,i) => i), dtype:4, x:0, y:0, ignore:1000, wl})], n+'.hdr'));
+  }
+  out.push(new File(['nm,%R\n'+Array.from({length:43}, (_,i) => `${400+i*50},50`).join('\n')], 'demo_panel_50.csv')); return out;
+}
+async function demo(){
+  await guard(async () => { await discover(fromFiles(demoFiles())); app.demo = true; const b = (x,y,s) => [{x,y,w:s,h:s},{x:x/2,y:y/2,w:s/2,h:s/2}];
+    app.patches = [['Panel1','panel',b(60,8,44)],['S1','sample',b(30,94,40)],['S2','sample',b(114,94,40)],['S3','sample',b(30,184,40)],['S4','sample',b(114,184,40)]].map(([name,type,r]) => ({name,type,r,ref:0})); app.sel = 1; $('size').value = 40; $('nextName').value = 'S5'; $('oSnr').checked = true; fitAlign(); app.dirty = false; refresh(); openStep(2); });
+}
+
+/* =====================================================================
+   12. Buttons
+   ===================================================================== */
+async function guard(f){ try { await f(); } catch (e){ console.error(e); say('openMsg', e.message, 'bad'); openStep(1); } }
+const sure = () => !(app.dirty && app.patches.length) || confirm('Open new data? Your patches are not saved yet.');
+async function pickFolder(){ if (!sure()) return; if (!isFSA) return $('fFolder').click(); let h; try { h = await window.showDirectoryPicker({id:'hsi-in'}); } catch (e){ if (e.name !== 'AbortError') $('fFolder').click(); return; } guard(async () => { say('openMsg','Looking through the folder'); discover(await walkDir(h)).catch(e => say('openMsg', e.message, 'bad')); }); }
+const pickFiles = () => { if (sure()) $('fFiles').click(); };
+for (const i of ['bFolder','bFolder2','bFiles','bFiles2','bDemo']) $(i).addEventListener('click', () => { app.snrOnly = false; });
+$('bFolder').onclick = $('bFolder2').onclick = pickFolder; $('bFiles').onclick = $('bFiles2').onclick = pickFiles; $('bDemo').onclick = demo;
+for (const i of ['fFolder','fFiles']) $(i).onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) guard(() => discover(fromFiles(f))); };
+$('bLoadSetup').onclick = () => $('fSetup').click(); $('fSetup').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadSetup(f); }; $('bSaveSetup').onclick = () => { download(new Blob([JSON.stringify(setupJson(), null, 1)]), 'patches.json'); app.dirty = false; };
+$('bHelp').onclick = () => $('help').showModal(); $('bCloseHelp').onclick = () => $('help').close(); $('bFormats').onclick = () => { $('help').showModal(); $('fmts').scrollIntoView(); };
+qa('.step>button').forEach(b => b.onclick = () => { const s = b.parentElement, o = s.classList.contains('open'); openStep(o ? 0 : +s.dataset.s); });
+for (const i of [0,1]) $('camSel'+i).onchange = () => { if (sure()){ app.patches = []; app.sel = -1; app.undo = []; guard(setCameras); } else refresh(); };
+$('bNameFile').onclick = () => { fileNames(); refresh(false); }; $('bNameT').onclick = () => { app.times.forEach((t,i) => { t.name = 'T'+(i+1); }); refresh(false); };
+const seg = (id, f) => qa(`#${id} button`).forEach(b => b.onclick = () => { qa(`#${id} button`).forEach(x => x.classList.toggle('on', x === b)); f(b.dataset.v); }); seg('segType', v => { if (app.type !== v){ app.type = v; const l = app.patches.filter(p => p.type === v).at(-1); if (l) nextName(l.name); else $('nextName').value = v === 'panel' ? 'Panel1' : 'S1'; } refresh(false); }); seg('selType', v => { const p = app.patches[app.sel]; if (!p || p.type === v) return; pushUndo(); p.type = v; if (v === 'panel') $('oSnr').checked = true; refresh(); }); seg('segShape', v => { app.shape = v; refresh(false); }); seg('segPlot', v => { app.plot = v; const i = app.patches.findIndex(p => p.type === 'panel'); if (v === 'snr' && i >= 0 && app.patches[app.sel]?.type !== 'panel'){ app.sel = i; refresh(); } drawPlot(); });
+$('bAlign').onclick = () => { app.aligning = !app.aligning; app.half = null; if (app.aligning && app.view === 'all') setView('one'); alignText(); guide(); draw(); }; $('bUndo').onclick = undo; $('bClear').onclick = () => { pushUndo(); app.patches = []; app.sel = -1; refresh(); };
+for (const i of ['selW','selH']) $(i).onchange = () => { const p = app.patches[app.sel]; if (!p) return; pushUndo(); const k = (p.r[0] || rects(p)[0]) ? 1 : 1/scaleAB(); resize(p, Math.max(1,+$('selW').value||1)*k, Math.max(1,+$('selH').value||1)*k); refresh(); };
+$('bSameSize').onclick = () => { const s = app.patches[app.sel], r = s && (rects(s)[0] || s.r[0]); if (!r) return; pushUndo(); app.patches.filter(p => p.type === 'sample').forEach(p => resize(p, r.w, r.h)); if (r.w === r.h) $('size').value = r.w; refresh(); };
+qa('#cleanBody input,#cleanBody select,[data-s="4"] .body input,[data-s="4"] .body select,[data-s="5"] .body input,[data-s="5"] .body select').concat([$('kind'),$('scale')]).forEach(e => e.addEventListener('input', () => { const keep = e.closest('[data-s="5"]') || /^(snr|dark|oSnr)/.test(e.id); if (!keep) app.results = null; if (e.closest('[data-s="4"]') || /kind|scale|oMax|oSkip/.test(e.id)) app.snrs = null; refresh(!e.closest('[data-s="5"]')); }));
+$('bRef').onclick = () => $('fRef').click(); $('fRef').onchange = async e => { const f = [...e.target.files]; e.target.value = ''; const {out,errs} = await readReference(f); app.refs.push(...out); refresh(); if (errs.length){ $('snrNeed').hidden = false; $('snrNeed').textContent = errs.join(' '); } };
+$('bWl').onclick = () => $('fWl').click(); $('fWl').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const v = (await f.text()).split(/\r?\n/).map(l => l.trim().split(/[,;\t ]+/).map(Number).filter(isFinite)).filter(a => a.length), cols = [0,1].map(c => v.map(a => a[c]).filter(x => x > 0)); let hit = 0; for (const c of app.cams) if (!c.meta.wl){ const w = cols.find((q,i) => q.length === c.meta.B && (i || !cols[1].length || q.some((x,k) => x !== k+1))); if (w){ const nm = toNm(w,''); for (const it of c.group){ it.wl = nm; it.meta.wl = nm; } hit++; } } lru.length = 0; if (hit){ $('wlBox').hidden = !app.cams.some(c => !c.meta.wl); refresh(); } else say('openMsg', `The list must have one wavelength per band (${app.cams.map(c => c.meta.B).join(' or ')}).`, 'bad'); };
+$('bRun').onclick = run; $('bStop').onclick = () => { app.stop = true; };
+if (!isFSA){ $('dest').value = 'zip'; $('dest').options[0].disabled = true; $('dest').options[0].textContent = 'A folder (needs Chrome or Edge)'; }
+addEventListener('keydown', e => {
+  if (e.code === 'Space' && e.target.tagName === 'CANVAS'){ space = true; e.preventDefault(); } if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || $('help').open || app.running) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); undo(); return; } if (e.key === 'Escape'){ app.aligning = false; app.half = null; app.sel = -1; refresh(); }
+  const p = app.patches[app.sel], k = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]; if (!p) return; if (e.key === 'Delete' || e.key === 'Backspace'){ e.preventDefault(); remove(app.sel); }
+  if (k){ e.preventDefault(); pushUndo(); if (!rects(p).some(Boolean)) return; const ci = rects(p)[0] ? 0 : 1, n = e.shiftKey ? 10 : 1; shift(p, rects(p).map(r => r && {...r}), ci, k[0]*n, k[1]*n, e.altKey); refresh(); }
+});
+addEventListener('keyup', e => { if (e.code === 'Space') space = false; });
+addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drag'); }); addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drag'); });
+addEventListener('drop', async e => {
+  e.preventDefault(); document.body.classList.remove('drag'); const es = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean), out = [];
+  const go = async (n, dir) => { if (n.isFile) out.push({dir, name:n.name, file:() => new Promise((a,b) => n.file(a,b))}); else { const r = n.createReader(); for (;;){ const l = await new Promise((a,b) => r.readEntries(a,b)); if (!l.length) break; for (const x of l) await go(x, dir+n.name+'/'); } } };
+  for (const n of es) await go(n, ''); if (out.length === 1 && /\.json$/i.test(out[0].name)) return loadSetup(await out[0].file()); if (out.length && sure()) guard(() => discover(out.filter(x => !x.name.startsWith('.') && !/(^|\/)(patch_results|patches_out)/i.test(x.dir))));
+});
+addEventListener('beforeunload', e => { if (app.dirty && app.patches.length || app.running){ e.preventDefault(); e.returnValue = ''; } });
+
+/* =====================================================================
+   13. All times at once: check, move by hand, or find automatically
+   ===================================================================== */
+let tiles = [];
+function setView(v){
+  app.view = v; stopPlay(); qa('#segView button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); $('allBar').hidden = $('all').hidden = v !== 'all'; for (const i of ['views','times','plot']) $(i).hidden = v === 'all';
+  if (v === 'all') buildTiles(); else if (views.length) showTime(app.cur).then(() => { if (!views[0].framed){ views.forEach(fit); views[0].framed = true; draw(); } }); guide();
+}
+let tileJob = 0;
+async function buildTiles(){
+  const job = ++tileJob, ci = app.gridCam = Math.min(app.gridCam, app.cams.length-1);
+  $('segCam').hidden = app.cams.length < 2; $('segCam').replaceChildren(...app.cams.map((c,i) => el('button', {textContent:c.name, className:i === ci ? 'on' : '', onclick:() => { app.gridCam = i; buildTiles(); }})));
+  tiles = []; $('all').replaceChildren(...app.times.map((t,i) => ({t,i})).filter(x => x.t.on).map(({t,i}) => {
+    const v = {tile:true, ci, ti:i, s:1, ox:0, oy:0, img:null, gain:1}; v.cv = el('canvas', {tabIndex:0, 'aria-label':t.name}); v.hud = el('div', {className:'hud', hidden:true}); v.tag = el('span', {className:'tag'}); v.gone = el('button', {className:'mini', onclick:() => toggleHere(i)}); pointer(v); tiles.push(v);
+    v.msg = el('div', {className:'tmsg', textContent:'Waiting'}); v.box = el('div', {className:'tile'}, el('div', {className:'th'}, el('button', {className:'tn', textContent:t.name, title:'Open this time', onclick:() => { app.cur = i; setView('one'); }}), v.tag, v.gone), el('div', {className:'cv'}, v.cv, v.msg, v.hud)); return v.box;
+  }));
+  syncAll(); let n = 0;
+  for (const v of tiles){
+    const it = app.times[v.ti].items[ci]; $('allInfo').textContent = `Loading images, ${++n} of ${tiles.length}`; if (!it){ v.msg.textContent = `No ${app.cams[ci].name} file`; continue; } v.msg.textContent = 'Loading';
+    try { const q = await quicklook(it, rgbBands(app.cams[ci].meta)); if (ci) await ensureMatch(v.ti); if (job !== tileJob) return; v.img = q; v.msg.hidden = true; frameTile(v); draw(); } catch (e){ v.msg.textContent = e.message; } await pause(); if (job !== tileJob) return;
+  } $('allInfo').textContent = ''; syncAll();
+}
+function frameTile(v){
+  if (!v.img) return; const p = app.patches[app.sel], r = p && (rects(p, v.ti)[v.ci] || p.r[v.ci]); if (!app.close || !r) return fit(v);
+  const b = v.cv.getBoundingClientRect(); v.s = Math.min(b.width, b.height)/(Math.max(r.w, r.h)*2.2); v.ox = b.width/2-(r.x+r.w/2)*v.s; v.oy = b.height/2-(r.y+r.h/2)*v.s;
+}
+const frameTiles = () => tiles.forEach(frameTile);
+let lastFrame = '';
+function syncAll(){
+  if ($('bar').hidden) return; const p = app.patches[app.sel], many = app.times.length > 1; $('bAll').hidden = !many; if (app.view !== 'all') return;
+  qa('#segPlace button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'own') === app.perTime)); qa('#segZoom button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'close') === app.close)); $('all').classList.toggle('close', app.close);
+  $('chips').replaceChildren(...app.patches.map((q,i) => el('button', {className:'chip'+(i === app.sel ? ' on' : '')+(q.type === 'panel' ? ' p' : ''), textContent:q.name, onclick:() => { app.sel = i; refresh(); }})));
+  $('bFind').disabled = !app.patches.length || app.busy; $('bFind').textContent = `Find them for me, starting from ${app.times[app.cur].name}`; $('bLater').hidden = !app.perTime || !p; $('bLater').textContent = `Use the ${app.times[app.cur].name} place in all later times`;
+  for (const v of tiles){
+    v.box.classList.toggle('cur', v.ti === app.cur); const k = p && p.at && app.perTime && p.at[keyOf(v.ti)], here = p && rects(p, v.ti)[v.ci], f = p && app.found[p.name+'|'+keyOf(v.ti)];
+    const [txt,cls] = !p ? ['',''] : !here ? ['not here','off'] : !app.perTime ? ['same place',''] : f && f.low ? ['please check','low'] : f && k ? ['found','ok'] : k ? ['own place','ok'] : ['same place','']; v.tag.textContent = txt; v.tag.className = 'tag '+cls; v.gone.hidden = !p || !app.perTime; v.gone.textContent = here ? 'Not here' : 'Put back';
+  }
+  const fk = [app.sel, app.close, app.perTime, p && app.close ? JSON.stringify(allSets(p)) : '', tiles.length].join(); if (fk !== lastFrame){ lastFrame = fk; frameTiles(); } draw();
+}
+function toggleHere(ti){ const p = app.patches[app.sel]; if (!p || !app.perTime) return; pushUndo(); app.cur = ti; p.at = p.at || {}; const k = keyOf(ti); if (rects(p, ti).some(Boolean)) p.at[k] = p.r.map(() => null); else delete p.at[k]; refresh(); }
+let playing = 0; const stopPlay = () => { clearInterval(playing); const was = app.playing; playing = 0; app.playing = false; $('bPlay').textContent = 'Play'; if (was) preview(); };
+function play(){ if (playing) return stopPlay(); app.playing = true; $('bPlay').textContent = 'Stop'; const step = () => { const on = app.times.map((t,i) => i).filter(i => app.times[i].on); showTime(on[(on.indexOf(app.cur)+1) % on.length]); }; step(); playing = setInterval(step, 800); }
+
+/* Find patches in the other times: normalised cross-correlation of the RGB views, coarse search then fine. Position only, no rotation. */
+const grayCache = new WeakMap();
+function grayAt(q, cell){
+  let m = grayCache.get(q); if (!m) grayCache.set(q, m = new Map()); if (m.has(cell)) return m.get(cell);
+  const W = Math.max(1, Math.round(q.S/cell)), H = Math.max(1, Math.round(q.L/cell)), c = new OffscreenCanvas(W,H), x = c.getContext('2d', {willReadFrequently:true}); x.imageSmoothingQuality = 'high'; x.drawImage(q.cv, 0, 0, q.cv.width*q.st/cell, q.cv.height*q.st/cell);
+  const d = x.getImageData(0,0,W,H).data, g = new Float32Array(W*H); for (let i = 0; i < g.length; i++) g[i] = d[i*4]+d[i*4+1]+d[i*4+2]; const o = {g,W,H}; m.set(cell, o); if (m.size > 6) m.delete(m.keys().next().value); return o;
+}
+function search(q0, q, r, cell, cx, cy, reach){   // best shift of r (full pixels) near cx,cy
+  const A = grayAt(q0, cell), B = grayAt(q, cell), m = Math.max(r.w, r.h)*.45, x0 = clamp(Math.round((r.x-m)/cell),0,A.W-1), y0 = clamp(Math.round((r.y-m)/cell),0,A.H-1), w = clamp(Math.round((r.x+r.w+m)/cell),0,A.W)-x0, h = clamp(Math.round((r.y+r.h+m)/cell),0,A.H)-y0, n = w*h; if (w < 3 || h < 3) return null;
+  const T = new Float32Array(n); let mt = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) mt += T[y*w+x] = A.g[(y0+y)*A.W+x0+x]; mt /= n; let st = 0; for (let i = 0; i < n; i++){ T[i] -= mt; st += T[i]*T[i]; } if (st < n*4) return null;
+  const px = Math.round(cx/cell), py = Math.round(cy/cell), k = Math.max(1, Math.ceil(reach/cell)), pad = Math.ceil(m/cell), all = []; let best = {s:-2};
+  for (let dy = py-k; dy <= py+k; dy++) for (let dx = px-k; dx <= px+k; dx++){
+    const ex = x0+dx, ey = y0+dy; if (ex < -pad || ey < -pad || ex+w > B.W+pad || ey+h > B.H+pad) continue; const edge = ex < 0 || ex+w > B.W; let s = 0, ss = 0, c = 0; for (let y = 0; y < h; y++){ const row = clamp(ey+y,0,B.H-1)*B.W; let t = y*w; for (let x = 0; x < w; x++, t++){ const v = B.g[row+(edge ? clamp(ex+x,0,B.W-1) : ex+x)]; s += v; ss += v*v; c += v*T[t]; } }
+    const va = ss-s*s/n, sc = va > 1e-3 ? c/Math.sqrt(va*st) : -1; all.push([sc,dx,dy]); if (sc > best.s) best = {s:sc, dx, dy};
+  }
+  if (best.s < -1) return null; let second = -1; const far = Math.max(2, Math.min(w,h)*.3); for (const [sc,dx,dy] of all) if (Math.hypot(dx-best.dx, dy-best.dy) > far) second = Math.max(second, sc); return {dx:best.dx*cell, dy:best.dy*cell, score:best.s, second};
+}
+async function findAll(){
+  const ref = app.cur, names = app.times[ref].name, far = $('reach').value === 'far'; pushUndo(); const base = app.patches.map(p => rects(p, ref).map(r => r && {...r})); app.perTime = true; app.busy = true; app.stop = false; $('bFind').disabled = true; $('bFindStop').hidden = false; let good = 0, low = 0;
+  for (const p of app.patches){ p.at = p.at || {}; p.at[keyOf(ref)] = rects(p, ref).map(r => r && {...r}); }
+  try { for (const [ti,t] of app.times.entries()){
+    if (!t.on || ti === ref) continue; app.cur = ti;
+    for (const [pi,p] of app.patches.entries()){
+      if (app.stop) throw Error('stop'); $('allInfo').textContent = `Looking for ${p.name} in ${t.name}`; const R0 = base[pi], hit = [];
+      for (const ci of app.cams.keys()){
+        if (!R0[ci] || !t.items[ci] || !app.times[ref].items[ci]) continue; if (ci && AL() && hit[0]) continue;
+        const bands = rgbBands(dims(ci)), q0 = await quicklook(app.times[ref].items[ci], bands), q = await quicklook(t.items[ci], bands), r = R0[ci], big = Math.max(r.w, r.h), fine = Math.max(1, q0.st, q.st, big/60), coarse = Math.max(fine, big/10), reach = far ? Math.max(q.S, q.L) : Math.max(q.S*.15, big*.8);
+        const a = search(q0, q, r, coarse, 0, 0, reach), b = a && search(q0, q, r, fine, a.dx, a.dy, coarse*1.5); if (b) hit[ci] = {...b, second:a.second, coarse:a.score};
+      }
+      const main = hit.find(Boolean), ok = main && main.score > .6 && main.coarse-main.second > .03, key = keyOf(ti);
+      if (ok){ const k = hit[0] ? 0 : 1; p.at[key] = R0.map(r => r && {...r}); shift(p, R0, k, main.dx, main.dy, hit.filter(Boolean).length > 1); if (k === 0 && hit[1] && R0[1]){ shift(p, rects(p).map((r,i) => i ? R0[1] : r), 1, hit[1].dx, hit[1].dy, true); } good++; } else { p.at[key] = R0.map(r => r && {...r}); low++; }
+      app.found[p.name+'|'+key] = {score:main ? main.score : 0, low:!ok}; draw(); await pause();
+    }
+  } } catch (e){ if (e.message !== 'stop') $('allInfo').textContent = e.message; }
+  app.busy = false; app.cur = ref; $('bFindStop').hidden = true; refresh(); $('allInfo').textContent = `${good} places found`+(low ? `. ${low} not certain: these kept the ${names} place and are marked “please check”.` : '. Look through them before you save.');
+}
+
+/* =====================================================================
+   14. SNR by itself, split and copy, the guide
+   ===================================================================== */
+const medOf = a => medianOf([...a].filter(isFinite));
+function snrCsv(list){
+  const T = $('snrT').value, rows = [['time','panel','camera','method','n_pixels','band','wavelength_nm','mean_signal','noise_sd','snr','snr_db','known_reflectance','noise_in_reflectance','measured_reflectance','error_vs_known', ...(T ? [`snr_at_${T}_percent`] : [])].join(',')];
+  for (const s of list) for (const b of s.bands) rows.push([csv(s.t.name), csv(s.p.name), app.cams[s.ci].name, $('snrM').value, s.n, b+1, s.cube.wl ? s.cube.wl[b].toFixed(4) : '', ...[s.mean[b],s.sd[b],s.snr[b],20*Math.log10(s.snr[b]),s.rho[b],s.ne[b],s.meas[b],s.err[b], ...(T ? [s.target[b]] : [])].map(num)].join(',')); return rows.join('\n')+'\n';
+}
+function markPanel(){ openStep(4); if (app.view === 'all') setView('one'); $('segType').querySelector('[data-v=panel]').click(); app.sel = -1; app.marking = true; refresh(); }
+async function calcSnr(all){
+  const pans = app.patches.filter(p => p.type === 'panel'), out = [], bad = []; if (!pans.length || app.running || app.busy) return; const ts = app.times.map((t,i) => [t,i]).filter(([t,i]) => all ? t.on : i === app.cur); app.busy = true; $('bSnr').disabled = $('bSnrAll').disabled = true; $('snrBusy').hidden = false;
+  for (const [t,ti] of ts) for (const ci of app.cams.keys()){
+    if (!ci) await ensureMatch(ti); const it = t.items[ci], list = pans.filter(p => rects(p,ti)[ci]); if (!it || !list.length) continue; $('snrBusy').textContent = `Reading ${t.name}, ${app.cams[ci].name}`; await pause();
+    try { const cube = await cubeOf(it), dk = await darkFor(it, ci), o = cleanOpts(cube, ci, true); for (const p of list){ const r = rects(p,ti)[ci]; if (r.x+r.w > cube.S || r.y+r.h > cube.L) throw Error(`${p.name} is outside the image`); if (r.h < 3) throw Error(`${p.name} needs at least 3 lines`); const c = clean(await rawPatch(it, r), cube, o); if (c.removed === c.n) throw Error(`every pixel of ${p.name} is saturated or flagged`); out.push({t, p, ci, cube, bands:o.bands, n:c.n-c.removed, total:c.n, ...snrRow(snr(c, o.bands, $('snrM').value, dk, r.x), cube, ci, p)}); } } catch (e){ bad.push(`${t.name}, ${app.cams[ci].name}: ${e.message}`); }
+  }
+  app.busy = false; $('bSnr').disabled = $('bSnrAll').disabled = false; $('snrBusy').hidden = true; app.snrs = {list:out, bad}; app.plot = 'snr'; if (app.patches[app.sel]?.type !== 'panel') app.sel = app.patches.indexOf(pans[0]); refresh();
+}
+function drawSnr(){
+  const R = app.snrs, B = $('snrOut'); B.hidden = !R; if (!R) return; const row = (...c) => el('tr', {}, ...c.map(x => el('td', {textContent:x}))), many = new Set(R.list.map(s => s.t)).size > 1;
+  B.replaceChildren(...(R.list.length ? [el('table', {className:'t'}, el('tr', {}, ...[...(many ? ['Time'] : []),'Panel','Camera','Median SNR','Best','Worst'].map(x => el('th', {textContent:x}))), ...R.list.map(s => { let lo = -1, hi = -1; for (const b of s.bands){ if (!isFinite(s.snr[b])) continue; if (lo < 0 || s.snr[b] < s.snr[lo]) lo = b; if (hi < 0 || s.snr[b] > s.snr[hi]) hi = b; } const at = b => b < 0 ? '' : `${fmt(s.snr[b])} at ${s.cube.wl ? Math.round(s.cube.wl[b])+' nm' : 'band '+(b+1)}`; return row(...(many ? [s.t.name] : []), s.p.name, app.cams[s.ci].name, fmt(medOf(s.snr)), at(hi), at(lo)); })), el('button', {textContent:'Save SNR table (CSV)', onclick:() => download(new Blob([snrCsv(R.list)], {type:'text/csv'}), 'panel_snr.csv')})] : []), ...R.bad.map(t => el('div', {className:'msg bad', textContent:t})));
+}
+function splitPatch(){
+  const p = app.patches[app.sel]; if (!p) return; const nx = clamp(Math.round(+$('splitX').value)||1,1,50), ny = clamp(Math.round(+$('splitY').value)||1,1,50); if (nx*ny < 2) return; const sm = allSets(p).flat().filter(Boolean); if (sm.some(r => r.w < nx || r.h < ny)){ say('drawMsg', `${p.name} is too small for ${nx} × ${ny} pieces.`, 'bad'); return; } say('drawMsg','');
+  pushUndo(); const cut = (R,i,j) => R.map(r => { if (!r) return null; const w = Math.floor(r.w/nx), h = Math.floor(r.h/ny); return {x:r.x+i*w, y:r.y+j*h, w, h}; }), out = [], used = app.patches.filter(q => q !== p).map(q => q.name); let n = 1;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++){ const name = uniq(`${p.name}_${n++}`, used); used.push(name); out.push({name, type:p.type, ref:p.ref, r:cut(p.r,i,j), at:Object.fromEntries(Object.entries(p.at || {}).map(([k,q]) => [k, cut(q,i,j)]))}); } app.patches.splice(app.sel, 1, ...out); refresh();
+}
+function copyPatch(){ const p = app.patches[app.sel]; if (!p) return; pushUndo(); const q = JSON.parse(JSON.stringify(p)); q.name = uniq(safe($('nextName').value || p.name+'_2'), app.patches.map(x => x.name)); app.patches.push(q); app.sel = app.patches.length-1; nextName(q.name); const r = rects(q), ci = r[0] ? 0 : 1; if (r[ci]){ for (const R of new Set([q.r, r])){ const h = R[ci]; if (!h) continue; const k = h.x+2*h.w <= dims(ci).S ? 1 : -1; R.forEach((b,i) => { if (b) R[i] = inside({...b, x:b.x+k*b.w*1.1}, i); }); } } refresh(); }
+/* The guide: one short tip for the moment you are in */
+let mood = ''; const say2 = ok => { mood = ok ? 'saved' : 'oops'; };
+function guide(){
+  const g = $('guideText'); if (!g) return; const n = app.patches.length, sam = app.patches.filter(p => p.type === 'sample').length, pan = n-sam, many = app.times.filter(t => t.on).length > 1; let t, face = 'ok';
+  if (!app.cams.length) t = 'Hi! Open one cube, or a folder with many. No data yet? Try the demo.';
+  else if (app.running) t = 'Reading your cubes. You can watch here.';
+  else if (app.view === 'all') t = !n ? 'Pick “One time” and draw a patch first.' : app.perTime ? `Click where ${app.patches[app.sel]?.name || 'a patch'} is in each picture. Every time keeps its own place.` : 'Does every box sit on the same spot? If samples moved, choose “Own place in each time”.';
+  else if (app.aligning) t = 'Click one clear spot here, then the same spot in the other camera. Three times or more.';
+  else if (app.cams.length > 1 && app.auto && app.matchBad && app.step < 4){ t = `I could not match ${app.cams[0].name} and ${app.cams[1].name}. In step 2 press “Show me 3 spots by hand”, or click both boxes yourself.`; face = 'oops'; }
+  else if (app.step === 4) t = !pan ? (app.type === 'panel' ? 'Now click an even, clean part of the panel in the image.' : 'SNR needs only a panel, no samples. Press “Mark a panel”.') : app.snrs ? 'Done. Higher is better. The graph shows SNR for every band.' : 'Panel marked. Press “Calculate SNR”.';
+  else if (app.step === 1) t = `I found ${app.times.length} ${app.times.length > 1 ? 'times' : 'cube'}. Check the names, then draw patches.`;
+  else if (app.step === 2) t = !n ? (app.cams.length > 1 && app.auto && !app.matchBad ? `Click your samples in ${app.cams[0].name} only. I find the same place in ${app.cams[1].name}.` : 'Click the middle of your first sample. Add as many patches as you like.') : many ? `${n} patch${n > 1 ? 'es' : ''} so far. Press “All times” to check they fit everywhere.` : `${n} patch${n > 1 ? 'es' : ''} so far. Keep clicking, or go on to Clean.`;
+  else if (app.step === 3) t = 'Red dots are pixels I will remove. Leave the rest off if you are not sure.';
+  else if (app.step === 5) t = mood === 'saved' ? 'All saved!' : mood === 'oops' ? 'Something stopped me. Read the last line below.' : !n ? 'Draw a patch first, then come back here.' : 'Tick what you want to keep, then press Save results.'; else t = 'Open a step on the left to go on.';
+  if (app.step === 5 && mood === 'saved') face = 'yay'; if (app.step === 5 && mood === 'oops') face = 'oops'; if (g.textContent !== t) g.textContent = t; $('buddy').dataset.face = face;
+}
+qa('[data-go]').forEach(b => b.onclick = () => openStep(+b.dataset.go));
+seg('segView', setView); seg('segAuto', v => { const on = v === 'auto'; if (on === app.auto) return; app.auto = on; app.results = null; app.snrs = null; if (on) matchNow(); else { if (!app.align){ const m = app.match[keyOf(app.cur)]; for (const p of app.patches) for (const q of allSets(p)) if (q[0] && !q[1] && m) q[1] = follow(q[0], m, app.cur)?.box || null; fitAlign(); } } refresh(); }); $('bRematch').onclick = () => matchNow(true); $('sMerge').addEventListener('input', () => { app.mergeSet = true; }); seg('segPlace', v => { if ((v === 'own') !== app.perTime){ pushUndo(); app.perTime = v === 'own'; } refresh(); }); seg('segZoom', v => { app.close = v === 'close'; refresh(); });
+$('bFind').onclick = findAll; $('bFindStop').onclick = () => { app.stop = true; }; $('bPlay').onclick = play;
+$('bLater').onclick = () => { const p = app.patches[app.sel]; if (!p) return; pushUndo(); const R = rects(p); p.at = p.at || {}; for (let i = app.cur+1; i < app.times.length; i++){ p.at[keyOf(i)] = R.map(r => r && {...r}); delete app.found[p.name+'|'+keyOf(i)]; } refresh(); };
+$('bMark').onclick = markPanel; $('bSnr').onclick = () => calcSnr(false); $('bSnrAll').onclick = () => calcSnr(true); $('bSplit').onclick = splitPatch; $('bCopy').onclick = copyPatch; $('bSnrOnly').onclick = () => { app.snrOnly = true; pickFolder(); };
+$('cleanBody').addEventListener('input', () => { mood = ''; }); app.step = 1; guide();
+
+/* =====================================================================
+   15. Matching the two cameras by what they see, and merging them
+   M maps camera 1 to camera 2 in continuous pixel coordinates (pixel i covers i..i+1).
+   Steps: rough search over flips, scales and shifts; then many small squares
+   (normalised cross-correlation) and a robust affine fit; then a small shift per patch.
+   ===================================================================== */
+async function bandImage(item, ci){                // mean of 3 neighbouring bands, near where the cameras meet
+  const c = await cubeOf(item), m = dims(ci), {S,L,B} = c; let b = ci ? Math.floor(B*.04) : Math.floor(B*.92);
+  if (m.wl){ const a = m.wl[0], z = m.wl.at(-1), w = ci ? a+.03*(z-a) : a+.93*(z-a); b = m.wl.reduce((k,v,i) => Math.abs(v-w) < Math.abs(m.wl[k]-w) ? i : k, 0); }
+  const b0 = clamp(b-1, 0, Math.max(0, B-3)), nb = Math.min(3, B); let st = 1; if (c.inter === 'bip') while (c.rowBytes*L/st > 1.2e9) st++;
+  const W = Math.ceil(S/st), H = Math.ceil(L/st), g = new Float32Array(W*H), bad = flagTest(c.ignore), put = (y, get) => { let last = 0; for (let x = 0; x < W; x++){ let s = 0, ok = true; for (let k = 0; k < nb; k++){ const v = get(x*st, k); if (!isFinite(v) || bad(v)) ok = false; s += v; } g[y*W+x] = ok ? last = s/nb : last; } };
+  if (!c.mem && c.inter === 'bil') for (let y = 0; y < H; y += 64) await Promise.all(Array.from({length:Math.min(64, H-y)}, async (_,i) => { const d = await c.get(((y+i)*st*B+b0)*S, S*nb); put(y+i, (x,k) => d[k*S+x]); }));
+  else if (!c.mem && c.inter === 'bsq'){ const ds = []; for (let k = 0; k < nb; k++) ds.push(await c.get((b0+k)*L*S, S*L)); for (let y = 0; y < H; y++) put(y, (x,k) => ds[k][y*st*S+x]); }
+  else if (c.mem){ for (let y = 0; y < H; y += 64){ const n = Math.min(64, H-y), r = await c.readRows(y, n); for (let i = 0; i < n; i++) put(y+i, (x,k) => r.d[r.o+i*r.sy+x*r.sx+(b0+k)*r.sb]); } }
+  else for (let y = 0; y < H; y += 16) await Promise.all(Array.from({length:Math.min(16, H-y)}, async (_,i) => { const r = await c.readRows((y+i)*st, 1); put(y+i, (x,k) => r.d[r.o+x*r.sx+(b0+k)*r.sb]); }));
+  const s = []; for (let i = 0; i < g.length; i += Math.max(1, Math.floor(g.length/30000))) s.push(g[i]); s.sort((a,b) => a-b); const lo = s[Math.floor(s.length*.01)], hi = s[Math.floor(s.length*.985)]; for (let i = 0; i < g.length; i++) g[i] = clamp(g[i], lo, hi); return {g, W, H, S, L, st};
+}
+function warpTo(V, inv, W, H, cell = 1, sub = 2){  // camera 1 seen on the grid of camera 2; NaN outside
+  const o = new Float32Array(W*H), n = sub*sub; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
+    let s = 0, k = 0; for (let j = 0; j < sub; j++) for (let i = 0; i < sub; i++){ const u = (x+(i+.5)/sub)*cell, v = (y+(j+.5)/sub)*cell, a = (inv[0]*u+inv[1]*v+inv[2]-.5)/V.st, b = (inv[3]*u+inv[4]*v+inv[5]-.5)/V.st; if (a < -.5 || b < -.5 || a > V.W-.5 || b > V.H-.5) continue; const x0 = clamp(Math.floor(a),0,V.W-2), y0 = clamp(Math.floor(b),0,V.H-2), fx = clamp(a-x0,0,1), fy = clamp(b-y0,0,1), q = y0*V.W+x0, g = V.g; s += (g[q]*(1-fx)+g[q+1]*fx)*(1-fy)+(g[q+V.W]*(1-fx)+g[q+V.W+1]*fx)*fy; k++; }
+    o[y*W+x] = k*2 >= n ? s/k : NaN; } return o;
+}
+const shrink = (I, cell) => { const W = Math.max(4, Math.floor(I.S/cell)), H = Math.max(4, Math.floor(I.L/cell)); return {g:warpTo(I, [1,0,0,0,1,0], W, H, cell, clamp(Math.ceil(cell/I.st),1,8)), W, H}; };
+const makeAl = (M, x = {}) => { const D = M[0]*M[4]-M[1]*M[3]; return {M, inv:[M[4]/D,-M[1]/D,(M[1]*M[5]-M[4]*M[2])/D,-M[3]/D,M[0]/D,(M[3]*M[2]-M[0]*M[5])/D], scale:Math.sqrt(Math.abs(D)), ...x}; };
+function overlapNcc(A, aw, ah, B, dx, dy, least){  // A shifted by dx,dy over B
+  const x0 = Math.max(0,dx), x1 = Math.min(B.W,dx+aw), y0 = Math.max(0,dy), y1 = Math.min(B.H,dy+ah); if ((x1-x0)*(y1-y0) < least) return -1; let n = 0, a = 0, b = 0, aa = 0, bb = 0, ab = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0, i = (y-dy)*aw+x0-dx, j = y*B.W+x0; x < x1; x++, i++, j++){ const p = A[i], q = B.g[j]; if (p !== p) continue; n++; a += p; b += q; aa += p*p; bb += q*q; ab += p*q; }
+  if (n < least) return -1; const va = aa-a*a/n, vb = bb-b*b/n; return va > 0 && vb > 0 ? (ab-a*b/n)/Math.sqrt(va*vb) : -1;
+}
+async function roughMatch(V, S){
+  const cell = Math.sqrt(S.S*S.L/2400), B = shrink(S, cell), rx = S.S/V.S, ry = S.L/V.L, cand = [];
+  for (let e = -8; e <= 8; e++) for (const tied of [true,false]){ const sx = rx*1.06**e; for (const sy of tied ? [sx] : [ry]) for (const fx of [1,-1]) for (const fy of [1,-1]){
+    const aw = Math.round(V.S*sx/cell), ah = Math.round(V.L*sy/cell); if (aw < 6 || ah < 6 || aw*ah > 40000) continue; const inv = [fx/sx,0,fx > 0 ? 0 : V.S,0,fy/sy,fy > 0 ? 0 : V.L], A = warpTo(V, inv, aw, ah, cell, 3), least = .35*Math.min(aw*ah, B.W*B.H); let best = {s:-1};
+    for (let dy = -Math.floor(ah*.6); dy <= B.H-Math.floor(ah*.4); dy++) for (let dx = -Math.floor(aw*.6); dx <= B.W-Math.floor(aw*.4); dx++){ const s = overlapNcc(A, aw, ah, B, dx, dy, least); if (s > best.s) best = {s, dx, dy}; }
+    if (best.s > 0) cand.push({s:best.s, sx, sy, fx, fy, tx:best.dx*cell, ty:best.dy*cell}); } await pause(); }
+  cand.sort((a,b) => b.s-a.s); const out = [], c2 = cell/2.5, B2 = shrink(S, c2), score = q => { const inv = [q.fx/q.sx,0,q.fx > 0 ? -q.tx/q.sx : V.S+q.tx/q.sx,0,q.fy/q.sy,q.fy > 0 ? -q.ty/q.sy : V.L+q.ty/q.sy]; return [overlapNcc(warpTo(V, inv, B2.W, B2.H, c2, 2), B2.W, B2.H, B2, 0, 0, .25*B2.W*B2.H), inv]; };
+  for (const q0 of cand.slice(0, 6)){ let q = {...q0}, s = score(q)[0], st = {sx:.04*q.sx, sy:.04*q.sy, tx:cell, ty:cell}; for (let it = 0; it < 5; it++){ for (const k of ['tx','ty','sx','sy']) for (const d of [-1,1]) for (let n = 0; n < 4; n++){ const t = {...q, [k]:q[k]+d*st[k]}; if (k[0] === 's'){ const mid = k === 'sx' ? ['tx',V.S] : ['ty',V.L]; t[mid[0]] -= d*st[k]*mid[1]/2; } const u = score(t)[0]; if (u > s){ q = t; s = u; } else break; } for (const k in st) st[k] /= 2; } out.push({s, M:makeAl(score(q)[1]).inv}); await pause(); }
+  return out.sort((a,b) => b.s-a.s).map(o => o.M);
+}
+const peak = (l,m,r) => { const d = l-2*m+r; return d < 0 ? clamp(.5*(l-r)/d, -.5, .5) : 0; };
+function slide(T, TW, W, WW, WH, x, y, w, h, R){   // where in W is the box x,y,w,h of T? returns shift and score
+  const n = w*h; let mt = 0, vt = 0; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) mt += T[(y+j)*TW+x+i]; mt /= n; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) vt += (T[(y+j)*TW+x+i]-mt)**2; if (!(vt > 0)) return null;
+  const k = 2*R+1, q = new Float32Array(k*k).fill(-1); let b = -1; for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++){ if (x+dx < 0 || y+dy < 0 || x+dx+w > WW || y+dy+h > WH) continue; let s = 0, ss = 0, c = 0; for (let j = 0; j < h; j++) for (let i = 0, p = (y+dy+j)*WW+x+dx, t = (y+j)*TW+x; i < w; i++, p++, t++){ const v = W[p]; s += v; ss += v*v; c += v*(T[t]-mt); } const va = ss-s*s/n, r = va > 0 ? c/Math.sqrt(va*vt) : -1; const a = (dy+R)*k+dx+R; q[a] = r === r ? r : -1; if (b < 0 || q[a] > q[b]) b = a; }
+  const X = b % k, Y = (b-X)/k; if (q[b] < 0) return null; const edge = !X || !Y || X === k-1 || Y === k-1; return {dx:X-R+(edge ? 0 : peak(q[b-1],q[b],q[b+1])), dy:Y-R+(edge ? 0 : peak(q[b-k],q[b],q[b+k])), score:q[b], zero:q[R*k+R], edge, sd:Math.sqrt(vt/n)};
+}
+async function fineMatch(V, S, M){
+  let al = makeAl(M), info = null; const sdAll = Math.sqrt((() => { let a = 0, b = 0, n = 0; for (let i = 0; i < S.g.length; i += 7){ a += S.g[i]; b += S.g[i]**2; n++; } return b/n-(a/n)**2; })()), m = Math.min(S.W, S.H);
+  for (const [R,half,many] of [[14,30,160],[8,24,260],[4,20,420]]){
+    const h = Math.min(half, Math.floor(m/7)), rr = Math.min(R, Math.max(3, Math.floor(m/9))), W = warpTo(V, al.inv, S.W, S.H, S.st, Math.max(2, Math.min(4, Math.ceil(1/al.scale)))), step = Math.max(4, Math.sqrt(S.W*S.H/many)), P = [];
+    for (let y = h; y+h <= S.H; y += step) for (let x = h; x+h <= S.W; x += step){ const X = Math.round(x), Y = Math.round(y), r = slide(S.g, S.W, W, S.W, S.H, X-h, Y-h, 2*h, 2*h, rr); if (r && !r.edge && r.score > .45 && r.sd > sdAll*.04){ const u = X*S.st, v = Y*S.st, p = (u+r.dx*S.st), q = (v+r.dy*S.st); P.push([[al.inv[0]*p+al.inv[1]*q+al.inv[2], al.inv[3]*p+al.inv[4]*q+al.inv[5]], [u,v]]); } }
+    await pause(); if (P.length < 8) return null; const err = (A,p) => Math.hypot(A.M[0]*p[0][0]+A.M[1]*p[0][1]+A.M[2]-p[1][0], A.M[3]*p[0][0]+A.M[4]*p[0][1]+A.M[5]-p[1][1]); let best = [], seed = 5; const rnd = () => Math.floor((seed = seed*16807 % 2147483647)/2147483647*P.length), tol = 1.6*S.st;
+    for (let k = 0; k < 600; k++){ const A = affine([P[rnd()],P[rnd()],P[rnd()]]); if (!A || Math.abs(A.scale/al.scale-1) > .2) continue; const ok = P.filter(p => err(A,p) < tol); if (ok.length > best.length) best = ok; }
+    if (best.length < 8) return null; const A = affine(best); if (!A) return null; al = makeAl(A.M); info = {rms:A.rms, n:best.length, of:P.length}; }
+  return info.n >= 8 && info.n >= .4*info.of && info.rms < 2*S.st ? {...al, ...info, how:'details'} : null;
+}
+const matchJobs = new Map();
+function ensureMatch(ti){                          // one calculation per time, shared by everyone who asks
+  if (app.cams.length < 2 || !app.auto || !app.times[ti].items[1]) return Promise.resolve(null); const key = keyOf(ti)+'|'+app.times[ti].items[1].path; if (matchJobs.has(key)) return matchJobs.get(key);
+  const job = (async () => {
+    const t = app.times[ti], V = await bandImage(t.items[0], 0), S = await bandImage(t.items[1], 1); let hit = null; const known = [...Object.values(app.match).filter(m => !m.weak).map(m => m.M), ...(app.align ? [app.align.M] : [])];
+    for (const M of known.slice(0, 2)) if (!hit) hit = await fineMatch(V, S, M); if (!hit) for (const M of (await roughMatch(V, S)).slice(0, 4)) if (!hit) hit = await fineMatch(V, S, M);
+    if (!hit){ const M = app.align?.M || known[0]; hit = M ? {...makeAl(M), weak:true, rms:NaN, n:0, how:'the other times'} : null; } if (!hit) return null;
+    return {...hit, S:S.g, SW:S.W, SH:S.H, st:S.st, W:hit.weak ? null : warpTo(V, hit.inv, S.W, S.H, S.st, 3), near:new Map()};
+  })().catch(e => { console.error(e); return null; }).then(m => { if (m && matchJobs.get(key) === job) app.match[keyOf(ti)] = m; return m; }); matchJobs.set(key, job); return job;
+}
+const AL = (ti = app.cur) => (app.auto && app.cams.length > 1 && (app.match[keyOf(ti)] || Object.values(app.match)[0])) || app.align;
+/* The box in camera 2 for a box in camera 1, moved by the small local shift when the surface gives a clear answer. */
+function follow(r, m, ti){
+  if (!r) return null; const key = [r.x,r.y,r.w,r.h].join(), own = m.near && m === app.match[keyOf(ti)]; if (own && m.near.has(key)) return m.near.get(key); const D = app.times[ti].items[1]?.meta || dims(1), M = m.M, w = Math.max(1, Math.round(r.w*Math.hypot(M[0],M[3]))), h = Math.max(1, Math.round(r.h*Math.hypot(M[1],M[4]))), cx = r.x+r.w/2, cy = r.y+r.h/2, u = M[0]*cx+M[1]*cy+M[2], v = M[3]*cx+M[4]*cy+M[5]; let d = [0,0], score = NaN, zero = NaN;
+  const fitBox = () => { const x = Math.round(u-d[0]-w/2), y = Math.round(v-d[1]-h/2); return x < -1 || y < -1 || x+w > D.S+1 || y+h > D.L+1 || w > D.S || h > D.L ? null : {x:clamp(x,0,D.S-w), y:clamp(y,0,D.L-h), w, h}; }; let box = fitBox();
+  if (box && own && m.W){ const pad = Math.max(0, Math.ceil((12-Math.min(w,h))/2)), s = m.st, X = clamp(Math.floor((box.x-pad)/s),0,m.SW-1), Y = clamp(Math.floor((box.y-pad)/s),0,m.SH-1), W = Math.min(m.SW-X, Math.ceil((w+2*pad)/s)), H = Math.min(m.SH-Y, Math.ceil((h+2*pad)/s)); if (W > 5 && H > 5 && W*H < 60000){ const q = slide(m.S, m.SW, m.W, m.SW, m.SH, X, Y, W, H, 4); if (q){ score = q.score; zero = q.zero; if (!q.edge && q.score > .5){ d = [q.dx*s, q.dy*s]; box = fitBox(); } } } }
+  const out = box && {box, d, score, zero, al:makeAl([M[0],M[1],M[2]-d[0],M[3],M[4],M[5]-d[1]])}; if (own) m.near.set(key, out); return out;
+}
+/* Put both cleaned patches on one pixel grid. 'cam2': average the fine pixels inside each coarse one. 'cam1': repeat the coarse pixel. */
+function mergeRegions(r, f, size, D0, D1){
+  const box = (R, A, D) => { const c = [[0,0],[1,0],[0,1],[1,1]].map(([i,j]) => { const x = R.x+i*R.w, y = R.y+j*R.h; return [A[0]*x+A[1]*y+A[2], A[3]*x+A[4]*y+A[5]]; }), xs = c.map(p => p[0]), ys = c.map(p => p[1]), x0 = clamp(Math.floor(Math.min(...xs)+.01),0,D.S-1), y0 = clamp(Math.floor(Math.min(...ys)+.01),0,D.L-1); return {x:x0, y:y0, w:clamp(Math.ceil(Math.max(...xs)-.01),x0+1,D.S)-x0, h:clamp(Math.ceil(Math.max(...ys)-.01),y0+1,D.L)-y0}; };
+  return size === 'cam2' ? [box(f.box, f.al.inv, D0), f.box] : [r, box(r, f.al.M, D1)];
+}
+function mergePatch(a, ra, ba, b, rb, bb, al, size, whole){ // a,b cleaned patches; ra,rb their boxes; ba,bb bands to keep
+  const G = size === 'cam2' ? rb : ra, w = G.w, h = G.h, na = ba.length, B = na+bb.length, d = new Float32Array(w*h*B).fill(NaN), bad = new Uint8Array(w*h), q = 4; let removed = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){
+    const o = (y*w+x)*B; let miss = false;
+    if (size === 'cam2'){
+      const hits = new Map(); for (let j = 0; j < q; j++) for (let i = 0; i < q; i++){ const u = G.x+x+(i+.5)/q, v = G.y+y+(j+.5)/q, X = Math.floor(al.inv[0]*u+al.inv[1]*v+al.inv[2])-ra.x, Y = Math.floor(al.inv[3]*u+al.inv[4]*v+al.inv[5])-ra.y; if (X >= 0 && Y >= 0 && X < ra.w && Y < ra.h){ const k = Y*ra.w+X; hits.set(k, (hits.get(k) || 0)+1); } }
+      for (let k = 0; k < na; k++){ let s = 0, n = 0; for (const [p,c] of hits){ const v = a.d[p*a.B+ba[k]]; if (v === v){ s += v*c; n += c; } } if (n*2 >= q*q) d[o+k] = s/n; else miss = true; }
+      for (let k = 0; k < bb.length; k++){ const v = d[o+na+k] = b.d[(y*w+x)*b.B+bb[k]]; if (v !== v) miss = true; }
+    } else {
+      const u = G.x+x+.5, v = G.y+y+.5, X = Math.floor(al.M[0]*u+al.M[1]*v+al.M[2])-rb.x, Y = Math.floor(al.M[3]*u+al.M[4]*v+al.M[5])-rb.y, inB = X >= 0 && Y >= 0 && X < rb.w && Y < rb.h;
+      for (let k = 0; k < na; k++){ const z = d[o+k] = a.d[(y*w+x)*a.B+ba[k]]; if (z !== z) miss = true; } for (let k = 0; k < bb.length; k++){ const z = d[o+na+k] = inB ? b.d[(Y*rb.w+X)*b.B+bb[k]] : NaN; if (z !== z) miss = true; }
+    }
+    if (miss && whole){ d.fill(NaN, o, o+B); bad[y*w+x] = 1; removed++; } else if (miss) bad[y*w+x] = 2;
+  } return {d, w, h, B, bad, n:w*h, removed};
+}
+async function matchNow(force){
+  if (app.cams.length < 2 || !app.auto) return; if (force){ matchJobs.clear(); app.match = {}; } const g = app.times; app.matching = true; alignText(); guide(); const ti = app.cur, m = await ensureMatch(ti); if (app.times !== g) return; app.matching = false; app.matchBad = !m; if (!app.mergeSet) $('sMerge').checked = !!m && !m.weak; refresh();
+}
+</script>
+</body>
+</html>
