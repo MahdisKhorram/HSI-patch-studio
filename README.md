@@ -30,8 +30,10 @@ The small cube at the top left always tells you the next step.
 ### 2. Draw patches
 - Type a name, then click the middle of a sample. The next names count up: `soil_1`, `soil_2`, `soil_3`.
 - All patches start with the same size. Select one to give it another size, or choose **Rectangle**.
-- **Split into** cuts one patch into several equal small ones.
+- To get several spectra from one sample, select its patch and press the **Split into** button. For example, 2 x 2 turns `soil_1` into four smaller patches: `soil_1_1`, `soil_1_2`, `soil_1_3` and `soil_1_4`. This is optional.
 - With two cameras, draw only in the first picture. The second box is placed for you. Check that it sits on the same spot.
+- The list shows the size in each camera, for example `VNIR 160 x 160, SWIR 80 x 80`. Both cover the same area; the numbers differ because the pixels have different sizes.
+- One camera alone, for example only VNIR, works too. The second-camera options are then hidden.
 
 **Many time points.** A patch keeps its name and place in every time. Press **All times** to see all pictures with their patches.
 
@@ -94,6 +96,8 @@ HDF5, NetCDF and closed camera formats must be exported to ENVI or TIFF first.
 Panel reflectance: CSV or TXT with wavelength and reflectance columns, or an ENVI spectral library (`.sli` + `.hdr`).
 
 ## Matching and merging two cameras
+
+The pixel sizes do not have to be known. The page measures the scale from the pictures, so it works with different sensors, whichever camera has the finer pixels.
 
 1. One image near the shared wavelengths is taken from each camera.
 2. A rough search over shift, scale and mirroring, then normalised cross-correlation of many small squares and a robust affine fit.

@@ -223,7 +223,8 @@ code{background:var(--wash);padding:1px 5px;border-radius:5px;font-size:.9em}
       <div class="list" id="patchList" hidden></div>
       <div id="selBox" hidden class="card">
         <div class="row"><b id="selName"></b> is a <div class="seg" id="selType"><button data-v="sample">Sample</button><button data-v="panel">Panel</button></div></div>
-        <div class="row"><span>Size</span><input type="number" id="selW" min="1" aria-label="Width"> × <input type="number" id="selH" min="1" aria-label="Height"> px</div>
+        <div class="row"><span>Size</span><input type="number" id="selW" min="1" aria-label="Width"> × <input type="number" id="selH" min="1" aria-label="Height"> <span id="selCam">px</span></div>
+        <p class="note" id="selOther" hidden></p>
         <div class="row"><button id="bSameSize">Same size for all samples</button><button id="bCopy">Copy</button></div>
         <div class="row"><button id="bSplit">Split into</button><input type="number" id="splitX" value="2" min="1" max="50" style="width:60px" aria-label="Pieces across"> × <input type="number" id="splitY" value="2" min="1" max="50" style="width:60px" aria-label="Pieces down"> small patches</div>
       </div>
@@ -918,7 +919,7 @@ async function discover(entries){
   app.darks = items.filter(i => /dark/i.test(i.stem)); app.items = items.filter(i => !/dark/i.test(i.stem));
   if (!app.items.length){ app.items = app.darks; app.darks = []; }
   const refE = entries.filter(e => /\.(csv|txt|tsv)$/i.test(e.name) && /panel|target|spectralon|certificate/i.test(e.dir+e.name)).sort((a,b) => /csv$/i.test(b.name)-/csv$/i.test(a.name));
-  const g = new Map(); for (const i of app.items){ const m = i.meta, k = [m.S,m.B,m.wl ? Math.round(m.wl[0]) : '', m.wl ? Math.round(m.wl.at(-1)) : ''].join('|'); (g.get(k) || g.set(k, []).get(k)).push(i); }
+  const g = new Map(); for (const i of app.items){ const m = i.meta, k = [m.S, m.B, ...(m.wl ? [Math.round(m.wl[0]), Math.round(m.wl.at(-1))] : [(/(?:^|[_\-. ])(vnir|swir|nir|vis|mwir|lwir)(?=$|[_\-. ])/i.exec(i.stem)||['',''])[1].toLowerCase()])].join('|'); (g.get(k) || g.set(k, []).get(k)).push(i); }
   app.groups = [...g.values()].sort((a,b) => b.length-a.length);
   lru.length = 0; rawCache.clear(); qlCache.clear(); Object.assign(app, {patches:[], sel:-1, undo:[], pairs:[], align:null, results:null, refs:[], dirty:false}); $('type0')?.click(); $('scale').value = ''; $('kind').value = 'auto'; $('oSnr').checked = false; darkCache.clear(); matchJobs.clear(); Object.assign(app, {match:{}, matchBad:false, mergeSet:false, perTime:false, found:{}, snrs:null, view:'one', close:false}); tiles = [];
   let a = app.groups[0], b = app.groups.slice(1).find(x => x.length === a.length || x.some(i => a.some(j => timeKey(i) === timeKey(j))));
@@ -929,7 +930,7 @@ async function discover(entries){
   if (refE.length || libs.length){ const fs = refE.length ? [await refE[0].file()] : await Promise.all(libs.flatMap(l => [l, ...entries.filter(x => x.dir === l.dir && x.name.toLowerCase() === l.name.toLowerCase().replace(/hdr$/,'sli'))]).map(x => x.file())); app.refs = (await readReference(fs)).out; }
   await setCameras(); if (app.snrOnly){ app.snrOnly = false; markPanel(); }
 }
-const label = g => { const w = g[0].meta.wl; if (!w) return 'Cube'; return w[0] < 850 ? (w.at(-1) > 1300 ? 'VSWIR' : 'VNIR') : w.at(-1) > 1800 ? 'SWIR' : 'NIR'; };
+const label = g => { const w = g[0].meta.wl; if (!w) return (/(?:^|[_\-. ])(vnir|swir|nir|mwir|lwir)(?=$|[_\-. ])/i.exec(g[0].stem)||['','Cube'])[1].replace(/ir$/i, x => x.toUpperCase()).replace(/^(vn|sw|n|mw|lw)/i, x => x.toUpperCase()); return w[0] < 850 ? (w.at(-1) > 1300 ? 'VSWIR' : 'VNIR') : w.at(-1) > 1800 ? 'SWIR' : 'NIR'; };
 const MJ = /^(.+?)_Mjolnir_[VS]\d+_SN\d+_\d+us_(\d{4}-\d{2}-\d{2}T\d{6})/;
 const timeKey = i => { const m = MJ.exec(i.stem); return m ? m[1] : (i.stem.replace(/(^|[_\-. ])(vnir|swir|nir|vis|mwir|lwir|vswir|fenix|fx10e?|fx17e?|[vs]\d{3,4}|sn\d+|\d+us)(?=$|[_\-. ])/ig,'').replace(/^[_\-. ]+/,'') || i.stem); };
 const sortKey = i => (/(\d{4})[-_]?(\d{2})[-_]?(\d{2})[T_ -]?(\d{2})[-:]?(\d{2})[-:]?(\d{2})?/.exec(i.stem)||[]).slice(1).join('');
@@ -1140,10 +1141,10 @@ function renderPatches(){
   const L = $('patchList'); L.hidden = !app.patches.length;
   L.replaceChildren(...app.patches.map((p,i) => { const r = p.r[0] || p.r[1] || allSets(p).flat().find(Boolean); const row = el('div', {className:'li'+(i === app.sel ? ' on' : ''), onclick:e => { if (app.sel !== i){ app.sel = i; const keep = e.target.tagName === 'INPUT'; refresh(); if (keep) qa('#patchList input')[i]?.focus(); } }},
     el('span', {className:'dot'+(p.type === 'panel' ? ' p' : ''), title:p.type}), el('input', {type:'text', value:p.name, 'aria-label':'Patch name', onchange:e => { const n = uniq(safe(e.target.value), app.patches.filter(o => o !== p).map(o => o.name)); if (n !== p.name){ pushUndo(); p.name = n; } refresh(); }}),
-    el('span', {className:'meta', textContent:`${r.w} × ${r.h}`+(app.cams.length > 1 && !(rects(p)[0] && rects(p)[1]) ? `, not in ${app.cams[rects(p)[0] ? 1 : 0].name}` : ''), title:rects(p).map((q,k) => q ? `${app.cams[k].name}: x ${q.x}, y ${q.y}, ${q.w} × ${q.h}` : '').join('\n')}),
+    el('span', {className:'meta', textContent:(app.cams.length > 1 && rects(p)[0] && rects(p)[1] ? rects(p).map((q,k) => `${app.cams[k].name} ${q.w} × ${q.h}`).join(', ') : `${app.cams[p.r[0] || rects(p)[0] ? 0 : app.cams.length-1].name} ${r.w} × ${r.h}`)+(app.cams.length > 1 && !(rects(p)[0] && rects(p)[1]) ? `, not in ${app.cams[rects(p)[0] ? 1 : 0].name}` : ''), title:rects(p).map((q,k) => q ? `${app.cams[k].name}: x ${q.x}, y ${q.y}, ${q.w} × ${q.h}` : '').join('\n')}),
     el('button', {className:'x', textContent:'×', title:'Remove', 'aria-label':'Remove '+p.name, onclick:e => { e.stopPropagation(); remove(i); }})); return row; }));
   L.querySelector('.on')?.scrollIntoView({block:'nearest'});
-  const s = app.patches[app.sel], r = s && (rects(s)[0] || rects(s)[1] || s.r[0] || s.r[1]); if (s) qa('#selType button').forEach(b => b.classList.toggle('on', b.dataset.v === s.type)); $('selName').textContent = s ? s.name : ''; $('selBox').hidden = !s; if (r){ $('selW').value = r.w; $('selH').value = r.h; }
+  const s = app.patches[app.sel], r = s && (rects(s)[0] || rects(s)[1] || s.r[0] || s.r[1]); if (s) qa('#selType button').forEach(b => b.classList.toggle('on', b.dataset.v === s.type)); $('selName').textContent = s ? s.name : ''; { const R = s && rects(s); $('selCam').textContent = app.cams.length > 1 && R && R[0] ? `px in ${app.cams[0].name}` : 'px'; $('selOther').hidden = !(R && R[0] && R[1]); if (R && R[0] && R[1]) $('selOther').textContent = `The same area is ${R[1].w} × ${R[1].h} px in ${app.cams[1].name}, because its pixels are ${R[1].w < R[0].w ? 'bigger' : R[1].w > R[0].w ? 'smaller' : 'the same size'}.`; } $('selBox').hidden = !s; if (r){ $('selW').value = r.w; $('selH').value = r.h; }
 }
 function refresh(prev = true){
   if (!app.cams.length) return; const on = app.times.filter(t => t.on), sam = app.patches.filter(p => p.type === 'sample'), pan = app.patches.filter(p => p.type === 'panel'), snrOn = $('oSnr').checked;
@@ -1163,7 +1164,7 @@ function refresh(prev = true){
   $('snrMNote').textContent = {diff:'Ignores slow lamp drift and shading. Needs at least 2 lines; use 50 or more.', col:'Same detector element, many lines. Lamp drift counts as noise.', roi:'Dirt and shading count as noise, so this gives the lowest SNR.', ssdc:'For panels that are not perfectly even. Not for smoothed or resampled bands.'}[$('snrM').value];
   $('refList').hidden = !app.refs.length; $('refList').replaceChildren(...app.refs.map((r,i) => el('div', {className:'li'}, el('span', {className:'grow', textContent:r.name}), el('span', {className:'meta', textContent:`${Math.round(r.wl[0])}–${Math.round(r.wl.at(-1))} nm, ${(100*medianOf(r.r)).toFixed(0)} %`}), el('button', {className:'x', textContent:'×', 'aria-label':'Remove '+r.name, onclick:() => { app.refs.splice(i,1); pan.forEach(p => { p.ref = 0; }); refresh(); }}))), ...(app.refs.length > 1 ? pan.map(p => el('div', {className:'li'}, el('span', {className:'dot p'}), el('span', {className:'grow', textContent:p.name+' uses'}), el('select', {'aria-label':'Certificate for '+p.name, onchange:e => { p.ref = +e.target.value; refresh(); }}, ...app.refs.map((r,i) => el('option', {value:i, textContent:r.name, selected:p.ref === i}))))) : []));
   const two = app.cams.length > 1; $('tailRow').hidden = !two; if (two) $('tailTxt').textContent = `Before joining, drop the last`, $('tailRow').lastElementChild.textContent = `${app.cams[0].name} bands`;
-  $('mergeBox').hidden = !two; if (two){ const [a,b] = app.cams.map(c => c.name), k = AL()?.scale; $('mergeTxt').textContent = `Merge ${a} and ${b} pixel by pixel`; $('mergeSize').options[0].textContent = `${b} pixel size (recommended)`; $('mergeSize').options[1].textContent = `${a} pixel size`; $('mergeNote').textContent = !$('sMerge').checked ? `Off: each camera is averaged by itself over the same place, then joined in one row. Cubes stay separate.` : $('mergeSize').value === 'cam2' ? `${k ? `About ${(1/k).toFixed(1)} × ${(1/k).toFixed(1)} ${a} pixels are averaged into each ${b} pixel. ` : ''}A pixel that is bad in one camera is removed from both. Tables and cleaned cubes use these pixels.` : `Each ${b} pixel is repeated to fill the smaller ${a} pixels. It adds no ${b} detail, so do not count these as independent pixels.`; }
+  $('mergeBox').hidden = !two; if (two){ const [a,b] = app.cams.map(c => c.name), k = AL()?.scale; $('mergeTxt').textContent = `Merge ${a} and ${b} pixel by pixel`; const big = !k || k <= 1.05 ? 'cam2' : 'cam1', pick = $('mergeSize').value, [own,oth] = pick === 'cam2' ? [b,a] : [a,b], f = !k ? 0 : pick === 'cam2' ? 1/k : k, ft = f.toFixed(1); $('mergeSize').options[0].textContent = `${b} pixel size${big === 'cam2' ? ' (recommended)' : ''}`; $('mergeSize').options[1].textContent = `${a} pixel size${big === 'cam1' ? ' (recommended)' : ''}`; $('mergeNote').textContent = !$('sMerge').checked ? 'Off: each camera is averaged by itself over the same place, then joined in one row. Cubes stay separate.' : !k || f > 1.05 ? `${f ? `About ${ft} × ${ft} ${oth} pixels are averaged into each ${own} pixel. ` : ''}A pixel that is bad in one camera is removed from both. Tables and cleaned cubes use these pixels.` : f > .95 ? `Both cameras have almost the same pixel size. A pixel that is bad in one camera is removed from both.` : `Each ${oth} pixel is repeated to fill the smaller ${own} pixels. It adds no ${oth} detail, so do not count these as independent pixels.`; }
   $('cubeRow').hidden = !($('sOrig').checked || $('sClean').checked); $('fillWrap').hidden = !$('sClean').checked;
   $('patEx').textContent = nameOf(on[0] || app.times[0], sam[0] || app.patches[0] || {name:'S1'}, 0);
   const take = $('sPanels').checked ? app.patches : sam, nC = ($('sOrig').checked+$('sClean').checked), size = on.length*nC*app.cams.reduce((s,c,i) => s+take.reduce((a,p) => a+(p.r[i] ? p.r[i].w*p.r[i].h*c.meta.B*4 : 0), 0), 0);
@@ -1576,7 +1577,7 @@ function overlapNcc(A, aw, ah, B, dx, dy, least){  // A shifted by dx,dy over B
 }
 async function roughMatch(V, S){
   const cell = Math.sqrt(S.S*S.L/2400), B = shrink(S, cell), rx = S.S/V.S, ry = S.L/V.L, cand = [];
-  for (let e = -8; e <= 8; e++) for (const tied of [true,false]){ const sx = rx*1.06**e; for (const sy of tied ? [sx] : [ry]) for (const fx of [1,-1]) for (const fy of [1,-1]){
+  for (let e = -14; e <= 14; e++) for (const tied of [true,false]){ const sx = rx*1.06**e; for (const sy of tied ? [sx] : [ry]) for (const fx of [1,-1]) for (const fy of [1,-1]){
     const aw = Math.round(V.S*sx/cell), ah = Math.round(V.L*sy/cell); if (aw < 6 || ah < 6 || aw*ah > 40000) continue; const inv = [fx/sx,0,fx > 0 ? 0 : V.S,0,fy/sy,fy > 0 ? 0 : V.L], A = warpTo(V, inv, aw, ah, cell, 3), least = .35*Math.min(aw*ah, B.W*B.H); let best = {s:-1};
     for (let dy = -Math.floor(ah*.6); dy <= B.H-Math.floor(ah*.4); dy++) for (let dx = -Math.floor(aw*.6); dx <= B.W-Math.floor(aw*.4); dx++){ const s = overlapNcc(A, aw, ah, B, dx, dy, least); if (s > best.s) best = {s, dx, dy}; }
     if (best.s > 0) cand.push({s:best.s, sx, sy, fx, fy, tx:best.dx*cell, ty:best.dy*cell}); } await pause(); }
@@ -1624,22 +1625,18 @@ function mergeRegions(r, f, size, D0, D1){
   return size === 'cam2' ? [box(f.box, f.al.inv, D0), f.box] : [r, box(r, f.al.M, D1)];
 }
 function mergePatch(a, ra, ba, b, rb, bb, al, size, whole){ // a,b cleaned patches; ra,rb their boxes; ba,bb bands to keep
-  const G = size === 'cam2' ? rb : ra, w = G.w, h = G.h, na = ba.length, B = na+bb.length, d = new Float32Array(w*h*B).fill(NaN), bad = new Uint8Array(w*h), q = 4; let removed = 0;
+  const on2 = size === 'cam2', G = on2 ? rb : ra, own = on2 ? b : a, bo = on2 ? bb : ba, oth = on2 ? a : b, ro = on2 ? ra : rb, bt = on2 ? ba : bb, A = on2 ? al.inv : al.M, w = G.w, h = G.h, na = ba.length, B = na+bb.length, atOwn = on2 ? na : 0, atOth = on2 ? 0 : na;
+  const fine = Math.max(Math.hypot(A[0],A[3]), Math.hypot(A[1],A[4])), q = fine > 1.05 ? clamp(2*Math.ceil(fine-.05), 2, 16) : 1; // other camera finer: average inside this pixel; otherwise take the pixel under the centre
+  const d = new Float32Array(w*h*B).fill(NaN), bad = new Uint8Array(w*h); let removed = 0; const hits = new Map();
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){
-    const o = (y*w+x)*B; let miss = false;
-    if (size === 'cam2'){
-      const hits = new Map(); for (let j = 0; j < q; j++) for (let i = 0; i < q; i++){ const u = G.x+x+(i+.5)/q, v = G.y+y+(j+.5)/q, X = Math.floor(al.inv[0]*u+al.inv[1]*v+al.inv[2])-ra.x, Y = Math.floor(al.inv[3]*u+al.inv[4]*v+al.inv[5])-ra.y; if (X >= 0 && Y >= 0 && X < ra.w && Y < ra.h){ const k = Y*ra.w+X; hits.set(k, (hits.get(k) || 0)+1); } }
-      for (let k = 0; k < na; k++){ let s = 0, n = 0; for (const [p,c] of hits){ const v = a.d[p*a.B+ba[k]]; if (v === v){ s += v*c; n += c; } } if (n*2 >= q*q) d[o+k] = s/n; else miss = true; }
-      for (let k = 0; k < bb.length; k++){ const v = d[o+na+k] = b.d[(y*w+x)*b.B+bb[k]]; if (v !== v) miss = true; }
-    } else {
-      const u = G.x+x+.5, v = G.y+y+.5, X = Math.floor(al.M[0]*u+al.M[1]*v+al.M[2])-rb.x, Y = Math.floor(al.M[3]*u+al.M[4]*v+al.M[5])-rb.y, inB = X >= 0 && Y >= 0 && X < rb.w && Y < rb.h;
-      for (let k = 0; k < na; k++){ const z = d[o+k] = a.d[(y*w+x)*a.B+ba[k]]; if (z !== z) miss = true; } for (let k = 0; k < bb.length; k++){ const z = d[o+na+k] = inB ? b.d[(Y*rb.w+X)*b.B+bb[k]] : NaN; if (z !== z) miss = true; }
-    }
+    const o = (y*w+x)*B, p0 = (y*w+x)*own.B; let miss = false; for (let k = 0; k < bo.length; k++){ const v = d[o+atOwn+k] = own.d[p0+bo[k]]; if (v !== v) miss = true; }
+    hits.clear(); for (let j = 0; j < q; j++) for (let i = 0; i < q; i++){ const u = G.x+x+(i+.5)/q, v = G.y+y+(j+.5)/q, X = Math.floor(A[0]*u+A[1]*v+A[2])-ro.x, Y = Math.floor(A[3]*u+A[4]*v+A[5])-ro.y; if (X >= 0 && Y >= 0 && X < ro.w && Y < ro.h){ const k = Y*ro.w+X; hits.set(k, (hits.get(k) || 0)+1); } }
+    for (let k = 0; k < bt.length; k++){ let s = 0, n = 0; for (const [p,c] of hits){ const v = oth.d[p*oth.B+bt[k]]; if (v === v){ s += v*c; n += c; } } if (n && n*2 >= q*q) d[o+atOth+k] = s/n; else miss = true; }
     if (miss && whole){ d.fill(NaN, o, o+B); bad[y*w+x] = 1; removed++; } else if (miss) bad[y*w+x] = 2;
   } return {d, w, h, B, bad, n:w*h, removed};
 }
 async function matchNow(force){
-  if (app.cams.length < 2 || !app.auto) return; if (force){ matchJobs.clear(); app.match = {}; } const g = app.times; app.matching = true; alignText(); guide(); const ti = app.cur, m = await ensureMatch(ti); if (app.times !== g) return; app.matching = false; app.matchBad = !m; if (!app.mergeSet) $('sMerge').checked = !!m && !m.weak; refresh();
+  if (app.cams.length < 2 || !app.auto) return; if (force){ matchJobs.clear(); app.match = {}; } const g = app.times; app.matching = true; alignText(); guide(); const ti = app.cur, m = await ensureMatch(ti); if (app.times !== g) return; app.matching = false; app.matchBad = !m; if (!app.mergeSet){ $('sMerge').checked = !!m && !m.weak; if (m) $('mergeSize').value = m.scale > 1.05 ? 'cam1' : 'cam2'; } refresh();
 }
 </script>
 </body>
