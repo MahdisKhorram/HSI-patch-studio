@@ -1,5 +1,7 @@
 # HSI Patch Studio
 
+**[Open the tool](https://mahdiskhorram.github.io/HSI-patch-studio/)** (works in Chrome or Edge)
+
 Cut the same patches from one hyperspectral cube or a whole time series, clean them, and save spectra, cubes and panel SNR.
 
 - **One HTML file.** Nothing to install.
@@ -12,7 +14,7 @@ Cut the same patches from one hyperspectral cube or a whole time series, clean t
 
 ## Start
 
-1. Download `index.html` and open it in Chrome or Edge.
+1. Open the link above, or download `index.html` and open it in Chrome or Edge.
 2. Press **Try the demo** to practise, or **Choose folder** to open your own data.
 
 Firefox and Safari also work, but they can save only as a ZIP download.
@@ -115,4 +117,12 @@ Use radiance or dark-corrected counts if you can. Reflectance also works, but it
 
 ## Author
 
-MK
+Mahdis Khorram
+
+If this tool helps your research, please cite it:
+
+> Khorram, M. (2026). HSI Patch Studio. https://github.com/MahdisKhorram/HSI-patch-studio
+
+## License
+
+MIT. See [LICENSE](LICENSE).
